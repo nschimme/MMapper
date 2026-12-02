@@ -170,6 +170,24 @@ void MapCanvas::slot_setRoomSelection(const SigRoomSelection &selection)
         auto &map = m_data;
         sel.removeMissing(map);
 
+        // Explore mode: a hidden room can be neither selected (the highlight would mark it) nor
+        // previewed. The player's own room always can.
+        if (m_explorerVisible) {
+            const auto current = map.getCurrentRoom();
+            const std::optional<RoomId> currentId = current.exists()
+                                                        ? std::optional<RoomId>{current.getId()}
+                                                        : std::nullopt;
+            std::vector<RoomId> hidden;
+            for (const RoomId id : sel) {
+                if (!exploreRoomInfoShown(m_explorerVisible.get(), id, currentId)) {
+                    hidden.push_back(id);
+                }
+            }
+            for (const RoomId id : hidden) {
+                sel.erase(id);
+            }
+        }
+
         qDebug() << "Updated selection with" << sel.size() << "rooms";
         if (sel.size() == 1) {
             if (const auto r = map.findRoomHandle(sel.getFirstRoomId())) {
@@ -1075,7 +1093,13 @@ void MapCanvas::handleMouseRelease(QMouseEvent *const event)
         // would sit over the map until the next tap.
         if (event->button() == Qt::LeftButton && event->source() == Qt::MouseEventNotSynthesized
             && hasSel1() && hasSel2() && getSel1().to_vec3() == getSel2().to_vec3()) {
-            if (const auto room = m_data.findRoomHandle(getSel1().getCoordinate())) {
+            const auto room = m_data.findRoomHandle(getSel1().getCoordinate());
+            // Explore mode: a hidden room shows no tooltip; the player's own room always does.
+            const auto current = m_data.getCurrentRoom();
+            const std::optional<RoomId> currentId = current.exists()
+                                                        ? std::optional<RoomId>{current.getId()}
+                                                        : std::nullopt;
+            if (room && exploreRoomInfoShown(m_explorerVisible.get(), room.getId(), currentId)) {
                 // Tooltip doesn't support ANSI, and there's no way to add formatted text.
                 auto message = mmqt::previewRoom(room,
                                                  mmqt::StripAnsiEnum::Yes,

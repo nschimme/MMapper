@@ -12,6 +12,7 @@
 #include "../map/ExitDirection.h"
 #include "../map/ExitFieldVariant.h"
 #include "../map/ExitFlags.h"
+#include "../map/ExplorerVisibility.h"
 #include "../map/Map.h"
 #include "../map/coordinate.h"
 #include "../map/mmapper2room.h"
@@ -23,6 +24,7 @@
 #include "roomselection.h"
 #include "shortestpath.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -58,6 +60,9 @@ class NODISCARD_QOBJECT MapData final : public MapFrontend
 {
     Q_OBJECT
 
+public:
+    using ExplorerRestrictionProvider = std::function<ExplorerRestriction()>;
+
 private:
     friend class RoomSelection;
 
@@ -65,6 +70,7 @@ private:
     bool m_fileReadOnly = false;
     QString m_fileName;
     std::optional<RoomId> m_selectedRoom;
+    ExplorerRestrictionProvider m_explorerRestriction;
 
 public:
     explicit MapData(QObject *parent);
@@ -114,12 +120,27 @@ public:
     // search for matches
     NODISCARD RoomIdSet genericFind(const RoomFilter &f) const;
 
+public:
+    // What an Explore-mode player may see; the main window installs it. Commands that read the
+    // map (search, directions) take a copy on the GUI thread before they start a worker.
+    void setExplorerRestrictionProvider(ExplorerRestrictionProvider provider)
+    {
+        m_explorerRestriction = std::move(provider);
+    }
+    NODISCARD ExplorerRestriction getExplorerRestriction() const
+    {
+        return m_explorerRestriction ? m_explorerRestriction() : ExplorerRestriction{};
+    }
+
+    // In Explore mode `restriction` keeps the search out of hidden rooms and undiscovered secret
+    // exits, and only shown rooms count as hits. The origin is the player's own room.
     static void shortestPathSearch(ProgressCounter &pc,
                                    const RoomHandle &origin,
                                    ShortestPathRecipient &recipient,
                                    const RoomFilter &f,
                                    int max_hits = -1,
-                                   double max_dist = 0);
+                                   double max_dist = 0,
+                                   const ExplorerRestriction &restriction = {});
 
     // Used in Console Commands
     void removeDoorNames(ProgressCounter &pc);

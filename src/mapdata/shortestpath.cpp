@@ -116,7 +116,8 @@ void MapData::shortestPathSearch(ProgressCounter &pc,
                                  ShortestPathRecipient &recipient,
                                  const RoomFilter &f,
                                  int max_hits,
-                                 const double max_dist)
+                                 const double max_dist,
+                                 const ExplorerRestriction &restriction)
 {
     // the search stops if --max_hits == 0, so max_hits must be greater than 0,
     // but the default parameter is -1.
@@ -145,7 +146,9 @@ void MapData::shortestPathSearch(ProgressCounter &pc,
             continue;
         }
         visited.insert(room_id);
-        if (f.filter(thisr.getRaw())) {
+        // Only the origin (the player's own room) is exempt: every other node was entered
+        // through allowsStep() below.
+        if (f.filter(thisr.getRaw()) && (spindex == 0 || restriction.showsRoom(room_id))) {
             recipient.receiveShortestPath(sp_nodes, spindex);
             if (--max_hits == 0) {
                 return;
@@ -166,6 +169,9 @@ void MapData::shortestPathSearch(ProgressCounter &pc,
             }
 
             const RoomId nextrId = e.getOutgoingSet().first();
+            if (!restriction.allowsStep(map, thisr, dir, nextrId)) {
+                continue; // Explore mode: a route must not reveal a hidden room or exit
+            }
             const auto &nextr = map.getRoomHandle(nextrId);
             if (visited.contains(nextr.getId())) {
                 continue;

@@ -205,6 +205,28 @@ bool exploreRoomShown(const RoomIdSet *const visible, const RoomId room)
     return visible == nullptr || visible->contains(room);
 }
 
+bool exploreRoomInfoShown(const RoomIdSet *const visible,
+                          const RoomId room,
+                          const std::optional<RoomId> current)
+{
+    return current == room || exploreRoomShown(visible, room);
+}
+
+bool ExplorerRestriction::allowsStep(const Map &map,
+                                     const RoomHandle &from,
+                                     const ExitDirEnum dir,
+                                     const RoomId to) const
+{
+    if (!isActive()) {
+        return true;
+    }
+    if (!showsRoom(to)) {
+        return false;
+    }
+    static const DiscoveredExits none;
+    return isEffectiveExit(map, from, dir, discovered ? *discovered : none);
+}
+
 bool exploreConnectionShown(const RoomIdSet *const visible, const RoomId from, const RoomId to)
 {
     return exploreRoomShown(visible, from) && exploreRoomShown(visible, to);

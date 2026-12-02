@@ -149,6 +149,17 @@ MainWindow::MainWindow()
     m_knownRooms = new KnownRoomsTracker(this);
     m_explorerVisibility = new ExplorerVisibilityService(this);
 
+    // Commands that read the map ask this for what an Explore-mode player may see; it is empty
+    // (no restriction) outside Explore.
+    deref(m_mapData).setExplorerRestrictionProvider([this]() -> ExplorerRestriction {
+        if (!m_explorerVisibility->isActive()) {
+            return {};
+        }
+        return ExplorerRestriction{m_explorerVisibility->getView(),
+                                   std::make_shared<const DiscoveredExits>(
+                                       m_knownRooms->getDiscoveredExits())};
+    });
+
     m_groupManager = new Mmapper2Group(this);
     m_groupManager->setObjectName("GroupManager");
 

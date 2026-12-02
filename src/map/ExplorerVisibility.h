@@ -153,6 +153,32 @@ public:
     NODISCARD bool isHidden(RoomId id) const { return m_active && !shows(id) && !isFrontier(id); }
 };
 
+// What an Explore-mode player may see, and walk through when a command works out a route: the
+// view plus the secret exits found. An inactive view means not exploring: no restriction.
+struct NODISCARD ExplorerRestriction final
+{
+    ExplorerView view;
+    std::shared_ptr<const DiscoveredExits> discovered;
+
+    NODISCARD bool isActive() const { return view.isActive(); }
+    // True for every room when not exploring.
+    NODISCARD bool showsRoom(const RoomId id) const { return view.shows(id); }
+    // Whether a route may leave `from` through `dir` into `to`: the room it enters is shown and
+    // the exit is not an undiscovered secret, so no route reveals a hidden room or exit. The
+    // room it leaves was entered the same way (or is the player's own).
+    NODISCARD bool allowsStep(const Map &map,
+                              const RoomHandle &from,
+                              ExitDirEnum dir,
+                              RoomId to) const;
+};
+
+// Whether the details of a room (name, description, contents) may be shown for a click or a
+// hover. `visible` has the contract of exploreRoomShown(); the player's own room is always
+// allowed.
+NODISCARD extern bool exploreRoomInfoShown(const RoomIdSet *visible,
+                                           RoomId room,
+                                           std::optional<RoomId> current);
+
 namespace test {
 extern void testExplorerVisibility();
 } // namespace test

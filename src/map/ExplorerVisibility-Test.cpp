@@ -810,12 +810,67 @@ void testInfomarkShown()
     TEST_ASSERT(!ok(&visible, Coordinate{0, 0, 0}, Coordinate{100000000, 0, 0}, false));
     TEST_ASSERT(ok(nullptr, Coordinate{0, 0, 0}, Coordinate{100000000, 0, 0}, false));
 }
+void testRoomInfoAndRestriction()
+{
+    // a --secret-- b, a -- c (plain). a and b are known, c is not.
+    Fixture f;
+    const RoomId a = f.add(0, 10);
+    const RoomId b = f.add(1, 11);
+    const RoomId c = f.add(-1, 12);
+    f.connect(a, ExitDirEnum::EAST, b);
+    f.connect(a, ExitDirEnum::WEST, c);
+    f.hide(a, ExitDirEnum::EAST);
+    f.hide(b, ExitDirEnum::WEST);
+
+    // exploreRoomInfoShown: hidden rooms give no details, the player's own room always does.
+    RoomIdSet visible;
+    visible.insert(a);
+    TEST_ASSERT(exploreRoomInfoShown(&visible, a, std::nullopt));
+    TEST_ASSERT(!exploreRoomInfoShown(&visible, c, std::nullopt));
+    TEST_ASSERT(!exploreRoomInfoShown(&visible, c, b)); // standing elsewhere does not help
+    TEST_ASSERT(exploreRoomInfoShown(&visible, c, c));
+    TEST_ASSERT(exploreRoomInfoShown(nullptr, c, std::nullopt)); // not exploring
+
+    // Not exploring: no restriction at all.
+    const ExplorerRestriction off;
+    TEST_ASSERT(!off.isActive());
+    TEST_ASSERT(off.showsRoom(c));
+    TEST_ASSERT(off.allowsStep(f.map, f.map.getRoomHandle(a), ExitDirEnum::EAST, b));
+
+    const auto make = [&](const std::vector<uint32_t> &known, const DiscoveredExits &found) {
+        const auto base = std::make_shared<const ExplorerVisibility>(f.compute(known, found));
+        return ExplorerRestriction{ExplorerView::makeActive(base, f.map, a, found),
+                                   std::make_shared<const DiscoveredExits>(found)};
+    };
+    const RoomHandle ra = f.map.getRoomHandle(a);
+
+    // Secret not found: the step is refused although b itself is shown. c is hidden: refused.
+    auto r = make({10, 11}, {});
+    TEST_ASSERT(r.isActive());
+    TEST_ASSERT(r.showsRoom(b));
+    TEST_ASSERT(!r.allowsStep(f.map, ra, ExitDirEnum::EAST, b));
+    TEST_ASSERT(!r.showsRoom(c));
+    TEST_ASSERT(!r.allowsStep(f.map, ra, ExitDirEnum::WEST, c));
+
+    // Secret found from a's side: the step is allowed.
+    r = make({10, 11}, DiscoveredExits{DiscoveredExit{ServerRoomId{10}, ExitDirEnum::EAST}});
+    TEST_ASSERT(r.allowsStep(f.map, ra, ExitDirEnum::EAST, b));
+    TEST_ASSERT(!r.allowsStep(f.map, ra, ExitDirEnum::WEST, c));
+
+    // Explore active but nothing computed yet: fail closed, not "no restriction".
+    const ExplorerRestriction fresh{ExplorerView::makeActive(nullptr, f.map, a, {}), nullptr};
+    TEST_ASSERT(fresh.isActive());
+    TEST_ASSERT(fresh.showsRoom(a));
+    TEST_ASSERT(!fresh.showsRoom(b));
+    TEST_ASSERT(!fresh.allowsStep(f.map, ra, ExitDirEnum::WEST, c));
+}
 } // namespace
 
 namespace test {
 void testExplorerVisibility()
 {
     Map::enableExtraSanityChecks(true);
+    testRoomInfoAndRestriction();
     testBasicVisibility();
     testTemporaryRooms();
     testFrontier();

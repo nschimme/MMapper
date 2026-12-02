@@ -200,20 +200,21 @@ void FindRoomsDlg::slot_findClicked()
         auto result = std::make_shared<SearchResult>(map);
         // Copied now, on the main thread: the worker never touches the live service.
         const ExplorerView view = m_viewProvider ? m_viewProvider() : ExplorerView{};
+        const ExplorerRestriction restriction = m_mapData.getExplorerRestriction();
 
-        auto backgroundWorker =
-            [filter, origin, result, view](const std::shared_ptr<ProgressCounter> &pc) {
-                try {
-                    findRooms(*result, origin, filter, view, *pc);
-                } catch (const ProgressCanceledException &) {
-                    throw; // the task framework handles cancellation
-                } catch (const std::exception &ex) {
-                    // onSuccess still runs, so the dialog can report the failure instead of
-                    // staying on "Searching...".
-                    result->rows.clear();
-                    result->error = QString::fromUtf8(ex.what());
-                }
-            };
+        auto backgroundWorker = [filter, origin, result, view, restriction](
+                                    const std::shared_ptr<ProgressCounter> &pc) {
+            try {
+                findRooms(*result, origin, filter, view, restriction, *pc);
+            } catch (const ProgressCanceledException &) {
+                throw; // the task framework handles cancellation
+            } catch (const std::exception &ex) {
+                // onSuccess still runs, so the dialog can report the failure instead of
+                // staying on "Searching...".
+                result->rows.clear();
+                result->error = QString::fromUtf8(ex.what());
+            }
+        };
 
         // Runs on the main thread.
         auto onSuccess = [self = QPointer<FindRoomsDlg>(this), gen, result](
@@ -242,6 +243,7 @@ void FindRoomsDlg::findRooms(SearchResult &result,
                              const RoomHandle &origin,
                              const RoomFilter &filter,
                              const ExplorerView &view,
+                             const ExplorerRestriction &restriction,
                              ProgressCounter &pc)
 {
     const Map &map = result.map;
@@ -312,7 +314,8 @@ void FindRoomsDlg::findRooms(SearchResult &result,
                                     recipient,
                                     filter,
                                     static_cast<int>(foundSet.size()),
-                                    0);
+                                    0,
+                                    restriction);
     }
 
     if (origin.exists()) {

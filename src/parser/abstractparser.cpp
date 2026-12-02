@@ -486,6 +486,16 @@ void AbstractParser::searchCommand(const RoomFilter &f)
 
     auto &map = m_mapData;
     auto found = map.genericFind(f);
+    if (const auto restriction = map.getExplorerRestriction(); restriction.isActive()) {
+        // Explore mode: neither the count nor the selection may reveal a hidden room.
+        RoomIdSet shown;
+        for (const RoomId id : found) {
+            if (restriction.showsRoom(id)) {
+                shown.insert(id);
+            }
+        }
+        found = std::move(shown);
+    }
     sendToUser(SendToUserSourceEnum::FromMMapper,
                QString("%1 room%2 found.\n").arg(found.size()).arg((found.size() == 1) ? "" : "s"));
     const auto tmpSel = RoomSelection::createSelection(std::move(found));
@@ -502,14 +512,17 @@ void AbstractParser::dirsCommand(const RoomFilter &f)
         return;
     }
 
+    // Copied here, on the GUI thread: the worker never touches the live Explore state.
+    const ExplorerRestriction restriction = m_mapData.getExplorerRestriction();
+
     launchAsyncAnsiViewerWorker<int>(
         getPrefixChar() + std::string("dirs command"),
         "Directions",
         42, // unused
         /* note: f is purposely copied. We cannot pass a reference to the async process */
-        [f, here](ProgressCounter &pc, AnsiOstream &aos, int /* unused */) {
+        [f, here, restriction](ProgressCounter &pc, AnsiOstream &aos, int /* unused */) {
             ShortestPathEmitter sp_emitter{aos, here};
-            MapData::shortestPathSearch(pc, here, sp_emitter, f, 10, 0);
+            MapData::shortestPathSearch(pc, here, sp_emitter, f, 10, 0, restriction);
         },
         AsyncWorkerSendResultEnum::ToUser);
 }

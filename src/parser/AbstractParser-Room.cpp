@@ -409,7 +409,9 @@ RoomId AbstractParser::getOtherRoom(int otherRoomId) const
 
     auto &mapData = m_mapData;
     const auto other = mapData.findRoomHandle(otherExt);
-    if (!other) {
+    // Explore mode: a hidden room answers like one that does not exist, so a command cannot
+    // probe for it or walk the player into it.
+    if (!other || !mapData.getExplorerRestriction().showsRoom(other.getId())) {
         throw std::runtime_error("What RoomId?");
     }
 

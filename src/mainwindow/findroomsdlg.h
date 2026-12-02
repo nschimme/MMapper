@@ -108,6 +108,7 @@ private:
                           const RoomHandle &origin,
                           const RoomFilter &,
                           const ExplorerView &,
+                          const ExplorerRestriction &,
                           ProgressCounter &);
     void showResults(const std::shared_ptr<const SearchResult> &);
 

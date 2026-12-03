@@ -49,13 +49,20 @@ private:
     std::map<std::pair<uint32_t, ExitDirEnum>, Entry> m_doors;
     std::optional<ServerRoomId> m_lastRoom;
 
+    void observe(ServerRoomId room,
+                 ExitDirEnum dir,
+                 DoorObservationEnum state,
+                 bool canAnimate,
+                 std::vector<DoorChange> &changes);
+    NODISCARD std::vector<DoorChange> receiveUpdate(const GmcpMessage &msg);
+
 public:
     explicit DoorTracker(Now now = &Clock::now)
         : m_now(std::move(now))
     {}
 
 public:
-    // Learns the doors of a Room.Info message. Returns every door it saw, in direction order;
+    // Learns the doors of a Room.Info or Room.UpdateExits message. Returns every door it saw, in direction order;
     // only `animate` tells a change from a repeat.
     NODISCARD std::vector<DoorChange> receive(const GmcpMessage &msg);
     // Forgets observations older than DOOR_TTL. Returns the doors that went back to unknown.

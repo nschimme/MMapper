@@ -422,6 +422,10 @@ they are (section 2).
    Details (built, never looked at). Left: "Reduce motion", secret exits as a door state (finding
    one needs no remesh), and connection lines and door names reading the state. Done: both halves
    of a door follow one state (`resolveDoorCells`, with a unit test, seen on the rig).
+   MUME announces a door changing while you stand in the room with `Room.UpdateExits` (no room
+   id, only the changed exits, `false` for a removed one; the enum name was wrongly
+   `Room.Update.Exits`), not with a new `Room.Info`: `DoorTracker` now reads it for the room of the
+   last `Room.Info`. Seen on the rig; per the MUME help page, not yet against real MUME.
    `DoorTracker::receive` reports every sighting, not only changes, because the other half may
    have been seen since (a repeat only differs by never animating). The fade is not the planned
    swing about the hinge.
@@ -440,7 +444,7 @@ they are (section 2).
    desktop. Done: a client `Core.Supports.Set` now makes the known-room tracker ask again
    (`onClientSupportsSet`, called from the proxy; the tracker side is tested, the one-line call in
    `proxy.cpp` is not).
-6. **Needs the user:** the live check against real MUME (a door changing state in a real session; list chunks arrive; an unfound secret
+6. **Needs the user:** the live check against real MUME (a door changing state in a real session, including opening and closing it without leaving the room; list chunks arrive; an unfound secret
    door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
    draws as a plain wall until found), and the checks that need a connection: secrets and their
    infomarks. Desktop checklist: creation tools greyed with "Switch to Map mode to edit";

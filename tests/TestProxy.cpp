@@ -1491,6 +1491,53 @@ void TestProxy::doorCellsTest()
     QVERIFY(resolveDoorCells(m.map, tracker, changes[0]).empty());
 }
 
+void TestProxy::doorTrackerUpdateTest()
+{
+    auto now = DoorTracker::Clock::time_point{};
+    DoorTracker tracker{[&now]() { return now; }};
+    const auto update = [](const char *json) {
+        return GmcpMessage::fromRawBytes(QByteArray{"Room.UpdateExits "} + json);
+    };
+    const ServerRoomId r{5};
+    const auto east = ExitDirEnum::EAST;
+
+    // It names no room, so before any Room.Info there is nothing to apply it to.
+    QVERIFY(tracker.receive(update(R"({"e":{"name":"gate"}})")).empty());
+
+    QCOMPARE(tracker.receive(roomInfo(5, R"({"e":{"id":6,"name":"gate","flags":["closed"]}})"))
+                 .size(),
+             size_t{1});
+    now += std::chrono::minutes(1);
+
+    // Opening the door while standing here: a live change, so it animates.
+    auto changes = tracker.receive(update(R"({"e":{"flags":[],"name":"gate"}})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::OPEN, true}));
+    QCOMPARE(tracker.get(r, east).value(), DoorObservationEnum::OPEN);
+
+    // Only the exits that changed are listed; the others keep what they had.
+    changes = tracker.receive(update(R"({"e":{"flags":["closed"],"name":"gate"},"n":{"id":7}})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::CLOSED, true}));
+
+    // The door is destroyed, or the exit removed: forgotten, so the map's own look applies.
+    changes = tracker.receive(update(R"({"e":false})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, std::nullopt, false}));
+    QVERIFY(!tracker.get(r, east).has_value());
+    QVERIFY(tracker.receive(update(R"({"e":false})")).empty());
+
+    // After moving on it applies to the new room.
+    QCOMPARE(tracker.receive(roomInfo(9, R"({"w":{"id":5,"name":"gate"}})")).size(), size_t{1});
+    changes = tracker.receive(update(R"({"w":{"flags":["broken"],"name":"gate"}})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0]
+            == (DoorChange{ServerRoomId{9}, ExitDirEnum::WEST, DoorObservationEnum::BROKEN, true}));
+
+    // Malformed: ignored.
+    QVERIFY(tracker.receive(GmcpMessage::fromRawBytes("Room.UpdateExits null")).empty());
+}
+
 void TestProxy::doorTrackerExpiryTest()
 {
     auto now = DoorTracker::Clock::time_point{};

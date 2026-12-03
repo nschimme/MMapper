@@ -56,7 +56,7 @@ class ParseEvent;
     X(ROOM_KNOWN_ADD, RoomKnownAdd, "room.known.add", "Room.Known.Add") \
     X(ROOM_KNOWN_LIST, RoomKnownList, "room.known.list", "Room.Known.List") \
     X(ROOM_KNOWN_UPDATED, RoomKnownUpdated, "room.known.updated", "Room.Known.Updated") \
-    X(ROOM_UPDATE_EXITS, RoomUpdateExits, "room.update.exits", "Room.Update.Exits") \
+    X(ROOM_UPDATE_EXITS, RoomUpdateExits, "room.updateexits", "Room.UpdateExits") \
     /* define gmcp message types above */
 
 enum class NODISCARD GmcpMessageTypeEnum {

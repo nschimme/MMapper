@@ -717,7 +717,7 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     weatherAtmosphereIntensity.set(conf.value(KEY_WEATHER_ATMOSPHERE_INTENSITY, 50).toInt());
     weatherPrecipitationIntensity.set(conf.value(KEY_WEATHER_PRECIPITATION_INTENSITY, 50).toInt());
     weatherTimeOfDayIntensity.set(conf.value(KEY_WEATHER_TIME_OF_DAY_INTENSITY, 50).toInt());
-    exploreFogLevel.set(conf.value(KEY_EXPLORE_FOG_LEVEL, 0).toInt());
+    exploreFogLevel.set(conf.value(KEY_EXPLORE_FOG_LEVEL, 1).toInt());
 
     weatherAtmosphereIntensity.clamp(0, 100);
     weatherPrecipitationIntensity.clamp(0, 100);

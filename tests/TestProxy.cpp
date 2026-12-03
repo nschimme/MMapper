@@ -1073,14 +1073,14 @@ void TestProxy::explorerServiceViewTest()
     QVERIFY(service.getView().isHidden(a));
 
     QTRY_VERIFY(service.getView().shows(a));
-    QVERIFY(service.getView().isFrontier(b));
+    QVERIFY(service.getView().isHidden(b));
     QVERIFY(service.getView().isHidden(c));
 
     // The player's room is an immediate overlay and needs no recomputation.
     const auto count = service.getComputeCount();
     service.setCurrentRoom(c);
     QVERIFY(service.getView().shows(c));
-    QVERIFY(service.getView().isFrontier(b));
+    QVERIFY(service.getView().isHidden(b));
     QTest::qWait(150);
     QCOMPARE(service.getComputeCount(), count);
 

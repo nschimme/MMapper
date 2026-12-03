@@ -42,8 +42,8 @@ void testMask()
     TEST_ASSERT(!mask.empty());
     TEST_ASSERT(mask.width == 5 && mask.height == 2 && mask.depth == 3);
     TEST_ASSERT(mask.at(Coordinate{0, 0, 0}) == ExplorerFogMask::SHOWN);
-    // One step from the player's room through a visible exit: hinted, not shown.
-    TEST_ASSERT(mask.at(Coordinate{4, 1, 0}) == ExplorerFogMask::FRONTIER);
+    // One step from the player's room is hidden: there are no frontier hints.
+    TEST_ASSERT(mask.at(Coordinate{4, 1, 0}) == ExplorerFogMask::HIDDEN);
     TEST_ASSERT(mask.at(Coordinate{0, 0, 2}) == ExplorerFogMask::HIDDEN);
     // Cells without a room hold nothing to hide, so long connections stay whole.
     TEST_ASSERT(mask.at(Coordinate{2, 1, 1}) == ExplorerFogMask::SHOWN);
@@ -52,14 +52,13 @@ void testMask()
     TEST_ASSERT(mask.at(Coordinate{0, 0, 3}) == ExplorerFogMask::HIDDEN);
     (void) above;
 
-    // A shown base reveals its rooms; frontier rooms are hinted, never shown.
+    // A shown base reveals its rooms.
     auto base = std::make_shared<ExplorerVisibility>();
     base->visible.insert(above);
-    base->frontier.insert(hidden);
     const auto view2 = ExplorerView::makeActive(base, map, std::nullopt, {});
     const auto mask2 = buildExplorerFogMask(map, view2);
     TEST_ASSERT(mask2.at(Coordinate{0, 0, 2}) == ExplorerFogMask::SHOWN);
-    TEST_ASSERT(mask2.at(Coordinate{4, 1, 0}) == ExplorerFogMask::FRONTIER);
+    TEST_ASSERT(mask2.at(Coordinate{4, 1, 0}) == ExplorerFogMask::HIDDEN);
     TEST_ASSERT(mask2.at(Coordinate{0, 0, 0}) == ExplorerFogMask::HIDDEN);
 }
 
@@ -101,8 +100,6 @@ void testUndiscoveredLevel()
                 == ExplorerFogMask::SHOWN);
     TEST_ASSERT(ExplorerFogMask::texelAfterLeaving(ExplorerFogMask::HIDDEN)
                 == ExplorerFogMask::HIDDEN);
-    TEST_ASSERT(ExplorerFogMask::texelAfterLeaving(ExplorerFogMask::FRONTIER)
-                == ExplorerFogMask::FRONTIER);
 
     // The player's own room is clear at every level.
     const auto standing = ExplorerView::makeActive(base, map, undiscovered, {});

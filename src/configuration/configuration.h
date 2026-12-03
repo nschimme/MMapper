@@ -202,8 +202,8 @@ public:
         NamedConfig<int> weatherPrecipitationIntensity{"WEATHER_PRECIPITATION_INTENSITY", 50};
         NamedConfig<int> weatherTimeOfDayIntensity{"WEATHER_TIME_OF_DAY_INTENSITY", 50};
         // Explore mode: how strongly rooms of the base map that the character has not
-        // discovered are dimmed. 0 Off (the default), 1 Subtle, 2 Medium, 3 Severe.
-        NamedConfig<int> exploreFogLevel{"EXPLORE_FOG_LEVEL", 0};
+        // discovered are dimmed. 0 Off, 1 Subtle (the default), 2 Medium, 3 Severe.
+        NamedConfig<int> exploreFogLevel{"EXPLORE_FOG_LEVEL", 1};
 
         struct NODISCARD Advanced final
         {

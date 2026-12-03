@@ -21,7 +21,6 @@
 struct NODISCARD ExplorerFogMask final
 {
     static constexpr uint8_t HIDDEN = 0;
-    static constexpr uint8_t FRONTIER = 128;
     static constexpr uint8_t SHOWN = 255;
     // A base-map room that is not discovered, which the room-cell shader draws dimmed (by
     // uFogDim); see the `undiscoveredTexel` parameter below.

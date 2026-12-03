@@ -102,7 +102,6 @@ void testBasicVisibility()
     // Nothing known, no current room: nothing at all is shown.
     v = f.compute({});
     TEST_ASSERT(v.visible.empty());
-    TEST_ASSERT(v.frontier.empty());
 }
 
 void testTemporaryRooms()
@@ -116,62 +115,13 @@ void testTemporaryRooms()
     TEST_ASSERT(temp.isTemporary());
     f.connect(permanent, ExitDirEnum::EAST, temp.getId());
 
-    // A temporary room is a mapping guess: never visible, never frontier...
+    // A temporary room is a mapping guess: never visible...
     auto v = f.compute({10});
     TEST_ASSERT(v.visible.contains(permanent));
     TEST_ASSERT(!v.visible.contains(temp.getId()));
-    TEST_ASSERT(!v.frontier.contains(temp.getId()));
     // ...unless it is where the player is standing.
     v = f.compute({10}, {}, temp.getId());
     TEST_ASSERT(v.visible.contains(temp.getId()));
-}
-
-void testFrontier()
-{
-    Fixture f;
-    const RoomId a = f.add(0, 10);
-    const RoomId b = f.add(1, 11);
-    const RoomId c = f.add(2, 12);
-    f.connect(a, ExitDirEnum::EAST, b);
-    f.connect(b, ExitDirEnum::EAST, c);
-
-    // One step beyond a visible room is frontier; two steps is simply hidden.
-    auto v = f.compute({10});
-    TEST_ASSERT(v.visible.contains(a));
-    TEST_ASSERT(v.frontier.contains(b));
-    TEST_ASSERT(!v.frontier.contains(c));
-    TEST_ASSERT(!v.visible.contains(c));
-
-    // Frontier and visible never overlap: knowing b removes it from the frontier.
-    v = f.compute({10, 11});
-    TEST_ASSERT(v.visible.contains(b));
-    TEST_ASSERT(!v.frontier.contains(b));
-    TEST_ASSERT(v.frontier.contains(c));
-}
-
-void testFrontierUsesOutgoingExitsOnly()
-{
-    Fixture f;
-    const RoomId unknown = f.add(0, 11);
-    const RoomId known = f.add(1, 10);
-    // A one-way exit from an unknown room into a known one says nothing about the unknown room.
-    f.connect(unknown, ExitDirEnum::EAST, known, WaysEnum::OneWay);
-
-    const auto v = f.compute({10});
-    TEST_ASSERT(v.visible.contains(known));
-    TEST_ASSERT(!v.visible.contains(unknown));
-    TEST_ASSERT(!v.frontier.contains(unknown));
-}
-
-void testVerticalExits()
-{
-    Fixture f;
-    const RoomId a = f.add(0, 10);
-    f.apply(Change{room_change_types::AddPermanentRoom{Coordinate{0, 0, 1}}});
-    const RoomId up = f.map.findRoomHandle(Coordinate{0, 0, 1}).getId();
-    f.connect(a, ExitDirEnum::UP, up);
-    const auto v = f.compute({10});
-    TEST_ASSERT(v.frontier.contains(up));
 }
 
 void testHiddenExitsStayClosed()
@@ -187,25 +137,22 @@ void testHiddenExitsStayClosed()
     TEST_ASSERT(ra.getExit(ExitDirEnum::EAST).exitIsExit());
     TEST_ASSERT(ra.getExit(ExitDirEnum::EAST).doorIsHidden());
 
-    // Undiscovered: counts as no exit, so the room behind it is hidden, NOT frontier.
+    // Undiscovered: counts as no exit, so the room behind it is hidden.
     DiscoveredExits none;
     TEST_ASSERT(!isEffectiveExit(f.map, ra, ExitDirEnum::EAST, none));
     auto v = f.compute({10});
     TEST_ASSERT(v.visible.contains(a));
     TEST_ASSERT(!v.visible.contains(b));
-    TEST_ASSERT(!v.frontier.contains(b));
 
-    // Found from this side: the exit is open and the room behind it becomes frontier.
+    // Found from this side: the exit is open.
     DiscoveredExits found{DiscoveredExit{ServerRoomId{10}, ExitDirEnum::EAST}};
     TEST_ASSERT(isEffectiveExit(f.map, ra, ExitDirEnum::EAST, found));
     v = f.compute({10}, found);
-    TEST_ASSERT(v.frontier.contains(b));
 
     // Found only from the other side: the same secret door, so this side opens too.
     DiscoveredExits foundBack{DiscoveredExit{ServerRoomId{11}, ExitDirEnum::WEST}};
     TEST_ASSERT(isEffectiveExit(f.map, ra, ExitDirEnum::EAST, foundBack));
     v = f.compute({10}, foundBack);
-    TEST_ASSERT(v.frontier.contains(b));
 
     // A found exit in some other direction or room opens nothing here.
     DiscoveredExits unrelated{DiscoveredExit{ServerRoomId{10}, ExitDirEnum::NORTH},
@@ -231,13 +178,11 @@ void testHiddenExitOnRoomWithoutServerId()
     TEST_ASSERT(!isEffectiveExit(f.map, ra, ExitDirEnum::EAST, found));
     auto v = f.compute({}, found, std::nullopt, placed);
     TEST_ASSERT(v.visible.contains(a));
-    TEST_ASSERT(!v.frontier.contains(b));
 
     // It can still be opened from the other side.
     DiscoveredExits foundBack{DiscoveredExit{ServerRoomId{11}, ExitDirEnum::WEST}};
     TEST_ASSERT(isEffectiveExit(f.map, ra, ExitDirEnum::EAST, foundBack));
     v = f.compute({}, foundBack, std::nullopt, placed);
-    TEST_ASSERT(v.frontier.contains(b));
 }
 
 void testViewMatchesFullComputation()
@@ -277,9 +222,7 @@ void testViewMatchesFullComputation()
                 const auto view = ExplorerView::makeActive(base, f.map, current, found);
                 for (const RoomId id : all) {
                     TEST_ASSERT(view.shows(id) == expect.visible.contains(id));
-                    TEST_ASSERT(view.isFrontier(id) == expect.frontier.contains(id));
-                    TEST_ASSERT(view.isHidden(id)
-                                == (!expect.visible.contains(id) && !expect.frontier.contains(id)));
+                    TEST_ASSERT(view.isHidden(id) == !expect.visible.contains(id));
                 }
             }
         }
@@ -298,7 +241,6 @@ void testViewInactiveAndUncomputed()
     TEST_ASSERT(!inactive.isActive());
     for (const RoomId id : {a, b}) {
         TEST_ASSERT(inactive.shows(id));
-        TEST_ASSERT(!inactive.isFrontier(id));
         TEST_ASSERT(!inactive.isHidden(id));
     }
 
@@ -306,7 +248,7 @@ void testViewInactiveAndUncomputed()
     const auto view = ExplorerView::makeActive(nullptr, f.map, a, {});
     TEST_ASSERT(view.isActive());
     TEST_ASSERT(view.shows(a));
-    TEST_ASSERT(view.isFrontier(b)); // one step beyond the room the player stands in
+    TEST_ASSERT(!view.shows(b)); // one step beyond the room the player stands in
     const auto none = ExplorerView::makeActive(nullptr, f.map, std::nullopt, {});
     TEST_ASSERT(none.isHidden(a));
     TEST_ASSERT(none.isHidden(b));
@@ -497,7 +439,6 @@ void testBaseMapIsVisibleByDefault()
     }
     // Temporary rooms are guesses, whatever leads to them.
     TEST_ASSERT(!v.visible.contains(temp));
-    TEST_ASSERT(!v.frontier.contains(secret));
 
     // A secret found from its own side opens everything behind it...
     DiscoveredExits found{DiscoveredExit{ServerRoomId{21}, ExitDirEnum::EAST}};
@@ -883,9 +824,6 @@ void testExplorerVisibility()
     testRoomInfoAndRestriction();
     testBasicVisibility();
     testTemporaryRooms();
-    testFrontier();
-    testFrontierUsesOutgoingExitsOnly();
-    testVerticalExits();
     testHiddenExitsStayClosed();
     testHiddenExitOnRoomWithoutServerId();
     testViewMatchesFullComputation();

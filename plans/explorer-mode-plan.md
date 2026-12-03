@@ -38,9 +38,10 @@ without the `Room.Known` stream. Fog covers what is behind an undiscovered secre
 the base map cannot reach from a seed. Fog levels dim them (section 3.4); they never hide them.
 Without this rule a character whose `Room.Known` list never arrives saw an empty map.
 
-**Frontier, decided:** glimpsed and visited are the same thing. `Room.Known` already includes
-rooms seen through an exit, so it is the "visited" set, and frontier is computed from all known
-rooms, which is what the policy does. No separate "entered" tracking is needed.
+**Glimpsed and visited, decided:** they are the same thing. `Room.Known` already includes rooms
+seen through an exit, so it is the "visited" set. No separate "entered" tracking is needed.
+**Frontier hints were dropped (deleted from the code):** with the base map visible there is
+nothing left to hint at.
 
 ## 3. UX specification
 
@@ -50,9 +51,7 @@ rooms, which is what the policy does. No separate "entered" tracking is needed.
 - **Fog**: the effect hiding true secrets (see "Visibility default"). UI label "Fog".
 - **Discovered**: a room your character knows (entered or seen through an exit) or a secret
   exit you found. Never "visited".
-- **Frontier**: an undiscovered room one step beyond a discovered one, reached only through
-  exits the player can actually see (never through an undiscovered secret exit). A room
-  glimpsed through an exit counts as discovered, the same as one entered.
+- **Frontier** is no longer a concept (see section 2).
 
 ### 3.2 Entering and leaving
 
@@ -94,13 +93,13 @@ no level removes a base-map room. True secrets are hidden at every level, and th
 is always clear.
 
 Preferences > Graphics, beside the weather sliders: a preset dropdown **Off / Subtle / Medium /
-Severe**. **Off is the default** until the shader draws the levels and someone has looked at
-them on a real map: the undiscovered base map is then fully clear and only secrets are hidden.
+Severe**. **Subtle is the default** (it was Off until the shader drew the levels and someone had looked at
+them on a real map). Off means: the undiscovered base map is then fully clear and only secrets are hidden.
 The mask stores the level as the texel of an undiscovered base room (`ExplorerFogMask::
 UNDISCOVERED`; Off writes `SHOWN`). The room-cell shader dims that texel by the level's brightness
 (`uFogDim`) and hides every other value below `SHOWN`. The levels are brightness-only for now:
 no desaturation, parchment tint or softened edge yet, whatever the matrix below says.
-Frontier hints are obsolete (see "Decided" below), so there is no switch for them.
+There is no switch for frontier hints: they were dropped.
 
 Layer matrix (what an **undiscovered base-map** room shows). The base map is not a secret, so
 no layer of such a room is ever hidden: every layer dims with the level.
@@ -120,10 +119,9 @@ and labels that sit over a hidden cell (infomarks are positional, so they need t
 the infomark and font shaders, not a remesh).
 
 **Decided (v2.3):** every layer dims, none is hidden, so the map never contradicts Find Rooms,
-which reports the whole base map. Default level: **Off** (still; whether the screenshots on the shipped map count is the user's call) until someone has looked at the shader
-on a real map, **Subtle** afterwards (a public map only needs a light "you have not been here"
-cue). **Frontier hints are obsolete**: with the base map visible and found secrets part of the
-walk, the frontier is nearly always empty. The code stays until Phase 5 is dropped.
+which reports the whole base map. Default level: **Subtle** (decided by the user after looking at it on the shipped map; a public
+map only needs a light "you have not been here" cue). **Frontier hints are gone**: with the base
+map visible and found secrets part of the walk, there is nothing to hint at.
 
 **Requirement for the shader slice.** When the player leaves a cell whose base value is
 `UNDISCOVERED`, patch it to `SHOWN`, not back to the base value: the player has stood there, so
@@ -186,9 +184,8 @@ published. Whether any such mark exists on the shipped map has not been checked.
 
 ### 4.2 Visibility policy
 
-One pure-C++ policy answers `visibility(room)` as Known, Frontier, Unknown, or Unspecified,
-and provides an effective exit view that hides undiscovered secret exits. **Frontier is
-computed through that exit view**, so a glimmer never marks a secret door. Every consumer calls
+One pure-C++ policy answers whether a room is visible (`ExplorerVisibility`, `ExplorerView`),
+and provides an effective exit view that hides undiscovered secret exits. Every consumer calls
 it.
 
 **The policy does not call #566's `Snapshot::isUndiscovered()`.** That function fails open: it
@@ -249,7 +246,7 @@ group markers, exports, and **Offline mode's room descriptions and walking** (se
 | 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Read-only enforcement is done. Done since: `_mark` and the infomark dialog (unreachable in Explore), the id-taking parser commands, `_room goto` (refused), the description panel and the hint dots. Decided as is: group beacons, scroll extents (section 11). Seen in the app on the shipped map (section 11 step 1). | Explore |
 | 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Seen on the shipped map at Subtle and Severe (desktop GL under Mesa); the shader passed glslang for GL 330 and ES 300 before the dimming was added, and the dimming itself has not been run on ES or WebGL. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Landed: the preset dropdown (Off, Subtle, Medium, Severe; Off by default). Next: dim infomarks, labels and names (other shaders) by the same level. (The experimental flag was removed early, at the user's request.) | Explore |
 | 4 | `DoorTracker` and its GMCP wiring; door animation: door state texture, swing. **A secret exit is a door state**, so finding one needs no remesh (see below). | **all modes** |
-| 5 | Frontier, reveal animation, reduce motion, docs | Explore (reduce motion: all) |
+| 5 | Reveal animation, reduce motion, docs (frontier was dropped, see section 2) | Explore (reduce motion: all) |
 
 Phase 4 (including `DoorTracker`) does not depend on Explore and can ship first.
 
@@ -323,7 +320,6 @@ the user's request, before the fog existed. The fog now exists, so Explore is co
 - Precedence: cache before and after a live message.
 - Tracker tests with an injectable clock: TTL expiry, re-hide on omission, snap versus animate,
   bulk load does not animate.
-- Frontier never marks an undiscovered secret exit.
 - Mask builder; a per-draw-path leak test for every shader drawing map content.
 - Mode tests: read-only, leave-Explore confirmation, persistence, `Room.Known` absent.
 

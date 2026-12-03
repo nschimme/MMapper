@@ -19,8 +19,8 @@
 // nothing here knows about GMCP, the observer, or rendering, so every consumer (canvas mask,
 // labels, dialogs, path finding) can share one definition and tests need no UI.
 //
-// Everything not listed as visible or frontier is hidden, so a room nobody thought of fails
-// closed by being absent.
+// Everything not listed as visible is hidden, so a room nobody thought of fails closed by being
+// absent.
 
 // A room is visible when its character knows it, or when it is not hidden: reachable from the
 // base map's seed rooms (the rooms "Export Base Map" keeps) through exits that are not secret,
@@ -49,8 +49,6 @@ struct NODISCARD ExplorerVisibility final
     // not discovered (not known and not placed). Never holds the current room or a temporary
     // room. Fog may dim these rooms, but never hides them.
     RoomIdSet undiscoveredBase;
-    // Not visible, but one step beyond a visible room through an effective exit.
-    RoomIdSet frontier;
 };
 
 // A hidden exit counts as no exit until discovered. It is discovered when its own side was
@@ -129,7 +127,6 @@ private:
     bool m_active = false;
     std::shared_ptr<const ExplorerVisibility> m_base;
     std::optional<RoomId> m_current;
-    RoomIdSet m_currentFrontier;
 
 public:
     ExplorerView() = default;
@@ -140,6 +137,8 @@ public:
                                              const Map &map,
                                              std::optional<RoomId> current,
                                              const DiscoveredExits &discovered);
+    // (`map` and `discovered` are kept for callers; the view no longer derives anything from
+    // them now that frontier hints are gone.)
 
     NODISCARD bool isActive() const { return m_active; }
     // Fully shown. True for everything when inactive.
@@ -147,10 +146,8 @@ public:
     // Shown only because it is on the base map, not because it is discovered. Never true for
     // the current room or when inactive.
     NODISCARD bool isUndiscoveredBase(RoomId id) const;
-    // Hinted only: one step beyond a shown room. Never true when inactive.
-    NODISCARD bool isFrontier(RoomId id) const;
     // Not shown at all. Never true when inactive.
-    NODISCARD bool isHidden(RoomId id) const { return m_active && !shows(id) && !isFrontier(id); }
+    NODISCARD bool isHidden(RoomId id) const { return m_active && !shows(id); }
 };
 
 // What an Explore-mode player may see, and walk through when a command works out a route: the

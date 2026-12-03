@@ -92,56 +92,18 @@ ExplorerVisibility computeExplorerVisibility(const ExplorerVisibilityInput &in)
         }
     });
 
-    // Frontier uses outgoing effective exits of visible rooms only: an exit from an unknown
-    // room into a known one says nothing about the unknown room.
-    for (const RoomId id : result.visible) {
-        const RoomHandle room = map.getRoomHandle(id);
-        for (const ExitDirEnum dir : ALL_EXITS_NESWUD) {
-            if (!isEffectiveExit(map, room, dir, in.discoveredExits)) {
-                continue;
-            }
-            for (const RoomId targetId : room.getExit(dir).getOutgoingSet()) {
-                if (result.visible.contains(targetId)) {
-                    continue;
-                }
-                const RoomHandle target = map.findRoomHandle(targetId);
-                if (target.exists() && !target.isTemporary()) {
-                    result.frontier.insert(targetId);
-                }
-            }
-        }
-    }
     return result;
 }
 
 ExplorerView ExplorerView::makeActive(std::shared_ptr<const ExplorerVisibility> base,
-                                      const Map &map,
+                                      const Map & /*map*/,
                                       const std::optional<RoomId> current,
-                                      const DiscoveredExits &discovered)
+                                      const DiscoveredExits & /*discovered*/)
 {
     ExplorerView view;
     view.m_active = true;
     view.m_base = std::move(base);
     view.m_current = current;
-    if (!current) {
-        return view;
-    }
-    const RoomHandle room = map.findRoomHandle(*current);
-    if (!room.exists()) {
-        return view;
-    }
-    // The current room is visible, so the rooms one step beyond it are frontier.
-    for (const ExitDirEnum dir : ALL_EXITS_NESWUD) {
-        if (!isEffectiveExit(map, room, dir, discovered)) {
-            continue;
-        }
-        for (const RoomId targetId : room.getExit(dir).getOutgoingSet()) {
-            const RoomHandle target = map.findRoomHandle(targetId);
-            if (target.exists() && !target.isTemporary()) {
-                view.m_currentFrontier.insert(targetId);
-            }
-        }
-    }
     return view;
 }
 
@@ -156,14 +118,6 @@ bool ExplorerView::shows(const RoomId id) const
 bool ExplorerView::isUndiscoveredBase(const RoomId id) const
 {
     return m_active && m_current != id && m_base && m_base->undiscoveredBase.contains(id);
-}
-
-bool ExplorerView::isFrontier(const RoomId id) const
-{
-    if (!m_active || shows(id)) {
-        return false;
-    }
-    return m_currentFrontier.contains(id) || (m_base && m_base->frontier.contains(id));
 }
 
 Map hideUndiscoveredExits(const Map &map, const DiscoveredExits &discovered)

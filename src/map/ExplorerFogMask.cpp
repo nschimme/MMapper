@@ -32,10 +32,9 @@ ExplorerFogMask buildExplorerFogMask(const Map &map,
         if (!mask.contains(pos)) {
             return;
         }
-        // Anything not explicitly shown or hinted at stays hidden.
+        // Anything not explicitly shown stays hidden.
         mask.texels[mask.indexOf(pos)] = view.isUndiscoveredBase(id) ? undiscoveredTexel
                                          : view.shows(id)            ? ExplorerFogMask::SHOWN
-                                         : view.isFrontier(id)       ? ExplorerFogMask::FRONTIER
                                                                      : ExplorerFogMask::HIDDEN;
     });
     return mask;

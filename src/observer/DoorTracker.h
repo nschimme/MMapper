@@ -55,7 +55,8 @@ public:
     {}
 
 public:
-    // Learns the doors of a Room.Info message. Returns what changed, in direction order.
+    // Learns the doors of a Room.Info message. Returns every door it saw, in direction order;
+    // only `animate` tells a change from a repeat.
     NODISCARD std::vector<DoorChange> receive(const GmcpMessage &msg);
     // Forgets observations older than DOOR_TTL. Returns the doors that went back to unknown.
     NODISCARD std::vector<DoorChange> expire();

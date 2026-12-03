@@ -1307,9 +1307,11 @@ void TestProxy::doorTrackerTest()
     QCOMPARE(tracker.get(r, east).value(), DoorObservationEnum::CLOSED);
     QVERIFY(!tracker.get(r, ExitDirEnum::NORTH).has_value());
 
-    // The same state again changes nothing.
+    // The same state again is still reported (the other half of the door may have been seen
+    // since), but never animates.
     changes = tracker.receive(roomInfo(5, R"({"e":{"id":6,"name":"gate","flags":["closed"]}})"));
-    QVERIFY(changes.empty());
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::CLOSED, false}));
 
     // A live change in the room we are standing in animates; no flag at all means open.
     now += std::chrono::minutes(1);
@@ -1430,6 +1432,25 @@ void TestProxy::doorCellsTest()
         QVERIFY(cells[0] == (DoorCell{cellOf(x), east, closed, false}));
     }
 
+    // Seen closed here, open from the other side, then closed here again (another player closed
+    // it): the sighting must come out as a change, or both halves keep showing the open door.
+    {
+        DoorTracker t2{[&now]() { return now; }};
+        QCOMPARE(t2.receive(roomInfo(10, eastClosed)).size(), size_t{1});
+        now += std::chrono::minutes(1);
+        changes = t2.receive(roomInfo(11, westOpen));
+        QCOMPARE(changes.size(), size_t{1});
+        cells = resolveDoorCells(m.map, t2, changes[0]);
+        QVERIFY(cells[0].state == DoorObservationEnum::OPEN);
+        now += std::chrono::minutes(1);
+        const auto again = t2.receive(roomInfo(10, eastClosed));
+        QCOMPARE(again.size(), size_t{1});
+        cells = resolveDoorCells(m.map, t2, again[0]);
+        QCOMPARE(cells.size(), size_t{2});
+        QVERIFY(cells[0] == (DoorCell{cellOf(0), east, closed, false}));
+        QVERIFY(cells[1] == (DoorCell{cellOf(1), west, closed, false}));
+    }
+
     // Not on the map at all: nothing to draw.
     changes = see(99, eastClosed);
     QVERIFY(resolveDoorCells(m.map, tracker, changes[0]).empty());
@@ -1467,7 +1488,7 @@ void TestProxy::doorTrackerExpiryTest()
 
     // Observing again refreshes the clock.
     now += DoorTracker::DOOR_TTL - std::chrono::minutes(1);
-    QVERIFY(tracker.receive(roomInfo(5, closed)).empty());
+    QCOMPARE(tracker.receive(roomInfo(5, closed)).size(), size_t{1});
     now += DoorTracker::DOOR_TTL - std::chrono::minutes(1);
     QVERIFY(tracker.get(r, east).has_value());
 

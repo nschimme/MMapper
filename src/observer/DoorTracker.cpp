@@ -68,12 +68,13 @@ std::vector<DoorChange> DoorTracker::receive(const GmcpMessage &msg)
         const auto k = std::make_pair(room.asUint32(), dir);
         const auto it = m_doors.find(k);
         const bool fresh = it != m_doors.end() && now - it->second.seen < DOOR_TTL;
-        const bool changed = !fresh || it->second.state != *state;
         const bool animate = wasHere && fresh && it->second.state != *state;
         m_doors[k] = Entry{*state, now};
-        if (changed) {
-            changes.push_back(DoorChange{room, dir, *state, animate});
-        }
+        // Every sighting is reported, even of an unchanged state: the two halves of a door are
+        // observed separately, and seeing this side again must put the door back on this side's
+        // state when the other side was seen more recently. Applying an unchanged state is a
+        // no-op for the canvas.
+        changes.push_back(DoorChange{room, dir, *state, animate});
     }
     return changes;
 }

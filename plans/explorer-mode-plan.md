@@ -377,8 +377,9 @@ the user's request, before the fog existed. The fog now exists, so Explore is co
 ## 11. Handoff to the next session
 
 **State.** Branch `claude/affectionate-thompson-b2n9aj`. The earlier commits are pushed; the
-later ones (text leaks, hint dots, description panel, fog levels, frontier removal, door tracker
-and door fade) are local only. There is no PR: ask before pushing or opening one. Phases 0 to 2
+later ones (text leaks, hint dots, description panel, fog levels, frontier removal, door tracker,
+door fade, both halves of a door, the animate doors checkbox and the repeat-sighting fix) are
+local only. There is no PR: ask before pushing or opening one. Phases 0 to 2
 are done, Phase 3 is done except for dimming infomarks, labels and names, Phase 4 is partly
 landed (section 7), Phase 5 is untouched except that frontier was deleted. The full suite passes
 (`ASAN_OPTIONS=detect_leaks=0 QT_QPA_PLATFORM=offscreen ctest`; without the first variable
@@ -417,12 +418,13 @@ they are (section 2).
    plain scroll zooms and Ctrl+scroll changes layer, but `:0` is the user's live desktop (no Xvfb),
    so `xdotool` input moves their real pointer: ask first. Screenshot only the MMapper window
    (`xwininfo`, `import -window <id>`); never the root.
-2. **Finish Phase 4:** the "Animate doors" checkbox is in Preferences > Graphics (built, never
-   looked at). Left: "Reduce motion", secret exits as a door state (finding one needs no remesh),
-   connection lines and door
-   names reading the state. (The far half of the door is done: `resolveDoorCells` applies a
-   change to both exits of a two-way door and lets a fresh state on the other side survive an
-   expiry; seen on the rig, with a unit test.) The fade is not the planned swing about the hinge.
+2. **Finish Phase 4:** the "Animate doors" checkbox is in Preferences > Graphics, under Room
+   Details (built, never looked at). Left: "Reduce motion", secret exits as a door state (finding
+   one needs no remesh), and connection lines and door names reading the state. Done: both halves
+   of a door follow one state (`resolveDoorCells`, with a unit test, seen on the rig).
+   `DoorTracker::receive` reports every sighting, not only changes, because the other half may
+   have been seen since (a repeat only differs by never animating). The fade is not the planned
+   swing about the hinge.
 3. **Dim infomarks, labels and room/door names by fog level** (section 3.4). Dim only; hiding
    stays on the CPU path. Sample the fog mask in the infomark and font shaders instead of dimming
    at mesh time (discovering a base-map room does not change the visible set, so the meshes

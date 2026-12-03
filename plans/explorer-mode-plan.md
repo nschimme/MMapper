@@ -431,11 +431,15 @@ they are (section 2).
    would go stale). A vertex over an empty cell or outside the mask must stay at full
    brightness, the opposite of the room shader's rule.
 4. **Phase 5:** reveal animation, reduce motion, docs.
-5. Small: re-request `Room.Known` after a client `Core.Supports.Set`; label text overhang into a
-   hidden cell; Explore shares Map mode's toolbar icon; `exploreModePersistenceTest` should
-   snapshot the whole config; the parchment look of section 3.4 (the levels are brightness-only);
-   ES 3.0 / WebGL for the shader changes (no glslang here); Medium and the preferences page were
-   never looked at.
+5. Small: label text overhang into a hidden cell; Explore shares Map mode's toolbar icon;
+   `exploreModePersistenceTest` should snapshot the whole config; the parchment look of section
+   3.4 (the levels are brightness-only); ES 3.0 / WebGL for the shader changes (no glslang here).
+   Looked at without result: Medium fog on the shipped map looked identical to Subtle in the
+   saved-position view (the first-run client panel also squeezed the canvas), so Medium is still
+   unchecked; the preferences page is not linked into any test target, so a look needs the real
+   desktop. Done: a client `Core.Supports.Set` now makes the known-room tracker ask again
+   (`onClientSupportsSet`, called from the proxy; the tracker side is tested, the one-line call in
+   `proxy.cpp` is not).
 6. **Needs the user:** the live check against real MUME (a door changing state in a real session; list chunks arrive; an unfound secret
    door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
    draws as a plain wall until found), and the checks that need a connection: secrets and their

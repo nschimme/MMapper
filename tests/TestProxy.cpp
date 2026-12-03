@@ -534,6 +534,28 @@ void TestProxy::knownRoomsCacheInterruptedTest()
     QVERIFY(next.getSnapshot().isKnown(ServerRoomId{1}));
 }
 
+void TestProxy::knownRoomsClientSetTest()
+{
+    mmqt::HideQDebug forThisTest;
+    KnownRoomsTracker tracker{nullptr, []() { return std::nullopt; }};
+    std::vector<GmcpMessage> sent;
+    QObject::connect(&tracker, &KnownRoomsTracker::sig_sendGmcp, &tracker, [&sent](const auto &m) {
+        sent.push_back(m);
+    });
+
+    // Disabled: the player's own Core.Supports.Set asks for nothing.
+    tracker.onClientSupportsSet();
+    QVERIFY(sent.empty());
+
+    // Enabled: the set may have dropped Room.Known or interrupted the list, so ask again.
+    tracker.setEnabled(true);
+    sent.clear();
+    tracker.onClientSupportsSet();
+    QCOMPARE(sent.size(), size_t{2});
+    QVERIFY(sent[0].isCoreSupportsAdd());
+    QVERIFY(sent[1].getName().toQString().startsWith("Room.Known.List"));
+}
+
 void TestProxy::knownRoomsCacheIdentityTest()
 {
     QTemporaryDir dir;
@@ -1449,6 +1471,19 @@ void TestProxy::doorCellsTest()
         QCOMPARE(cells.size(), size_t{2});
         QVERIFY(cells[0] == (DoorCell{cellOf(0), east, closed, false}));
         QVERIFY(cells[1] == (DoorCell{cellOf(1), west, closed, false}));
+    }
+
+    // A live change while standing in the room animates both halves together.
+    {
+        DoorTracker t3{[&now]() { return now; }};
+        QCOMPARE(t3.receive(roomInfo(10, eastClosed)).size(), size_t{1});
+        now += std::chrono::minutes(1);
+        changes = t3.receive(roomInfo(10, R"({"e":{"id":1,"name":"gate"}})"));
+        QCOMPARE(changes.size(), size_t{1});
+        cells = resolveDoorCells(m.map, t3, changes[0]);
+        QCOMPARE(cells.size(), size_t{2});
+        QVERIFY(cells[0] == (DoorCell{cellOf(0), east, DoorObservationEnum::OPEN, true}));
+        QVERIFY(cells[1] == (DoorCell{cellOf(1), west, DoorObservationEnum::OPEN, true}));
     }
 
     // Not on the map at all: nothing to draw.

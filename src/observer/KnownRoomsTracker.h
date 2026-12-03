@@ -69,6 +69,9 @@ public:
 
     void onConnected();
     void onDisconnected();
+    // The player's own client sent Core.Supports.Set: MUME may drop Room.Known and a list in
+    // transfer, so ask again (a no-op while the tracker is disabled).
+    void onClientSupportsSet();
 
 public slots:
     void slot_parseGmcpInput(const GmcpMessage &msg);

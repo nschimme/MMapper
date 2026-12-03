@@ -47,6 +47,7 @@ private Q_SLOTS:
     static void knownRoomsCacheRestartTest();
     static void knownRoomsCacheLiveTest();
     static void knownRoomsCacheInterruptedTest();
+    static void knownRoomsClientSetTest();
     static void knownRoomsCacheIdentityTest();
     static void knownRoomsCacheServerSwitchTest();
     static void knownRoomsCacheCaseFoldTest();

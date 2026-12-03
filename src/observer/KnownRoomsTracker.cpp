@@ -163,6 +163,13 @@ void KnownRoomsTracker::onDisconnected()
     afterChange(revision, false);
 }
 
+void KnownRoomsTracker::onClientSupportsSet()
+{
+    if (m_enabled) {
+        sendRequest();
+    }
+}
+
 void KnownRoomsTracker::slot_parseGmcpInput(const GmcpMessage &msg)
 {
     const auto revision = getSnapshot().revision;

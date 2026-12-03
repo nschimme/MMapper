@@ -408,6 +408,10 @@ void Proxy::allocUserTelnet()
         {
             // forwarded (to mud)
             getMudTelnet().onGmcpToMud(gmcp);
+            if (gmcp.isCoreSupportsSet()) {
+                // The set replaced the modules, so Room.Known may be gone; ask again.
+                getProxy().m_knownRooms.onClientSupportsSet();
+            }
         }
 
         void virt_onRelayNawsFromUserToMud(int w, int h) final

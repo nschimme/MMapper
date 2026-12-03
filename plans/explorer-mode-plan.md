@@ -396,18 +396,29 @@ keeps publishing every infomark (do not change it). Group beacons and scroll ext
 they are (section 2).
 
 **Remaining work, in order:**
-1. **Watch a door change live (Phase 4 is unverified).** Nobody has seen a door fade. The unit
-   tests cover `DoorTracker`; the shader, `DoorStateTexture` and the wiring are only known to
-   build, link, and leave doors unchanged when there is no live state. Best: a connected MUME
-   session. Offline alternative: a fake MUME server on the proxy's remote port, with
-   `Server name=127.0.0.1`, `TLS encryption=false`. MMapper tries TLS, then WebSocket, then plain
-   text (`MumeFallbackSocket`), so the fake server must answer only the third connection, then
-   send `IAC SB GMCP Room.Info {...} IAC SE` (`id` 3326800, exit `e` named `door`, flags
-   `closed`/`broken` or none for open: a door of the shipped map next to the saved position).
-   Screenshot only the MMapper window (`xwininfo`, `import -window <id>`); never the root.
+1. **Phase 4 door change: seen offline, in Play mode only.** On a hand-made map with a fake MUME
+   server, a `Room.Info` door going closed, open, broken redraws the door glyph: solid dark when
+   closed, faint when open or broken. One mid-transition capture (0.25 s after the send) differed
+   from both end states, which fits the 250 ms fade, but screenshot latency means the fade itself
+   is not proven (a burst of frames would settle it). Still open: Explore mode (including a found
+   secret's door form), the broken-door shake, the 60 minute expiry, and real MUME (item 6).
+   *Rig recipe.* The proxy never gets from TLS to plain text when Qt has SSL (`m_state` in
+   `MumeFallbackSocket` only advances when SSL is unsupported; upstream behaviour, the branch does
+   not touch `mumesocket.cpp`), so the fake server on the remote port must speak TLS with a
+   self-signed certificate (the client only queries the peer). Profile: `Server name=127.0.0.1`,
+   remote and local ports other than 4242, `TLS encryption=true`. The fake server sends
+   `IAC WILL GMCP`, then `IAC SB GMCP Room.Info {"id":..,"exits":{"e":{"name":"door",
+   "flags":["closed"]}}} IAC SE` (flags `["broken"]`, or `[]` for open); a stand-in player client
+   must connect to the local port. Use a hand-made `.mm2xml` (set `File name` and `Map%20Mode=0`):
+   rooms with `server_id`, `<coord>`, full direction names (`dir="east"`, not `e`),
+   `<exitflag>DOOR</exitflag>` plus a `doorname` on both sides of each door, no `<align>`/`<light>`
+   and the other undefined enum elements (empty ones are rejected), non-empty `<contents>` and
+   `<note>`. The shipped map's room 3326800 was never located; do not rely on it. In the canvas
+   plain scroll zooms and Ctrl+scroll changes layer.
 2. **Finish Phase 4:** the "Animate doors" checkbox in Preferences (the setting exists), "Reduce
    motion", secret exits as a door state (finding one needs no remesh), connection lines and door
-   names reading the state. The fade is not the planned swing about the hinge.
+   names reading the state, **and the far half of the door**: only the observed room's exit reads
+   the state, so the neighbour's reverse exit stays solid and the "H" fades on one side only. The fade is not the planned swing about the hinge.
 3. **Dim infomarks, labels and room/door names by fog level** (section 3.4). Dim only; hiding
    stays on the CPU path. Sample the fog mask in the infomark and font shaders instead of dimming
    at mesh time (discovering a base-map room does not change the visible set, so the meshes
@@ -419,7 +430,7 @@ they are (section 2).
    snapshot the whole config; the parchment look of section 3.4 (the levels are brightness-only);
    ES 3.0 / WebGL for the shader changes (no glslang here); Medium and the preferences page were
    never looked at.
-6. **Needs the user:** the live check against real MUME (list chunks arrive; an unfound secret
+6. **Needs the user:** the live check against real MUME (a door changing state in a real session; list chunks arrive; an unfound secret
    door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
    draws as a plain wall until found), and the checks that need a connection: secrets and their
    infomarks. Desktop checklist: creation tools greyed with "Switch to Map mode to edit";

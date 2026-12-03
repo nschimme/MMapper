@@ -832,6 +832,12 @@ void MapCanvas::Diff::maybeAsyncUpdate(const Map &saved, const Map &current)
 
 void MapCanvas::paintDifferences()
 {
+    // Explore mode: the dots for rooms without a server ID or with unsaved changes mark the
+    // position of every such room, hidden or not, so they are not drawn at all.
+    if (m_explorerVisible) {
+        return;
+    }
+
     auto &diff = m_diff;
     const auto &saved = m_data.getSavedMap();
     const auto &current = m_data.getCurrentMap();

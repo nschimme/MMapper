@@ -148,7 +148,8 @@ published. Whether any such mark exists on the shipped map has not been checked.
 
 ### 3.6 Consistency across the app
 
-- Mapping Hints dots (missing ID, unsaved changes) are suppressed in Explore.
+- Mapping Hints dots (missing ID, unsaved changes) are suppressed in Explore
+  (`MapCanvas::paintDifferences()`; found by looking at the running app: they marked every room).
 - Names, door names, infomarks, tooltips, the room panel, Find Rooms, and path commands use the
   same visibility policy, so the map never contradicts itself.
 - **Path finding and the path overlay only use discovered rooms and exits.** The overlay is not
@@ -391,7 +392,11 @@ selection is set (`slot_setRoomSelection`) and when it is drawn (`paintSelectedR
 room id given to `getOtherRoom` answers "What RoomId?". Read-only enforcement is done.
 
 Remaining work, in order:
-1. **Look at it in the app** (user step, blocks nothing but trust). Shipped map, Explore, an area
+1. **Look at it in the app** (partly done: the app starts in Explore with a real map and no
+   connection, and draws no rooms, which is right for a map without seed rooms; the hint-dot leak
+   it showed is fixed. Still open: the Description Panel shows the loaded position's room text
+   while the room itself is not drawn. Not checked: a connected session, secrets, the shipped
+   map with its seed rooms). Shipped map, Explore, an area
    behind a known secret: walls, connection lines, door names and infomarks must be absent; no
    modified star or save prompt; creation tools greyed with the tooltip; clicking or dragging
    over a hidden room gives no tooltip, highlight or log line. Use an `MMAPPER_PROFILE_PATH`

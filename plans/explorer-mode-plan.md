@@ -414,11 +414,14 @@ they are (section 2).
    `<exitflag>DOOR</exitflag>` plus a `doorname` on both sides of each door, no `<align>`/`<light>`
    and the other undefined enum elements (empty ones are rejected), non-empty `<contents>` and
    `<note>`. The shipped map's room 3326800 was never located; do not rely on it. In the canvas
-   plain scroll zooms and Ctrl+scroll changes layer.
+   plain scroll zooms and Ctrl+scroll changes layer, but `:0` is the user's live desktop (no Xvfb),
+   so `xdotool` input moves their real pointer: ask first. Screenshot only the MMapper window
+   (`xwininfo`, `import -window <id>`); never the root.
 2. **Finish Phase 4:** the "Animate doors" checkbox in Preferences (the setting exists), "Reduce
    motion", secret exits as a door state (finding one needs no remesh), connection lines and door
-   names reading the state, **and the far half of the door**: only the observed room's exit reads
-   the state, so the neighbour's reverse exit stays solid and the "H" fades on one side only. The fade is not the planned swing about the hinge.
+   names reading the state. (The far half of the door is done: `resolveDoorCells` applies a
+   change to both exits of a two-way door and lets a fresh state on the other side survive an
+   expiry; seen on the rig, with a unit test.) The fade is not the planned swing about the hinge.
 3. **Dim infomarks, labels and room/door names by fog level** (section 3.4). Dim only; hiding
    stays on the CPU path. Sample the fog mask in the infomark and font shaders instead of dimming
    at mesh time (discovering a base-map room does not change the visible set, so the meshes

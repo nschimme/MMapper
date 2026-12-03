@@ -10,6 +10,7 @@
 #include "../src/map/ChangeTypes.h"
 #include "../src/map/parseevent.h"
 #include "../src/observer/DiscoveredExitsStore.h"
+#include "../src/observer/DoorCells.h"
 #include "../src/observer/DoorTracker.h"
 #include "../src/observer/ExplorerVisibilityService.h"
 #include "../src/observer/KnownRooms.h"
@@ -1329,6 +1330,109 @@ void TestProxy::doorTrackerTest()
     QVERIFY(tracker.receive(GmcpMessage::fromRawBytes("Room.Known.Add 42")).empty());
     QVERIFY(tracker.receive(GmcpMessage::fromRawBytes(R"(Room.Info {"id":0,"exits":{}})")).empty());
     QVERIFY(tracker.receive(GmcpMessage::fromRawBytes("Room.Info null")).empty());
+}
+
+void TestProxy::doorCellsTest()
+{
+    mmqt::HideQDebug forThisTest;
+    ServiceMap m;
+    const auto door = [&m](const RoomId room, const ExitDirEnum dir) {
+        m.apply(Change{exit_change_types::SetExitFlags{FlagChangeEnum::Set,
+                                                       room,
+                                                       dir,
+                                                       ExitFlags{ExitFlagEnum::DOOR}}});
+    };
+    const auto both = [&](const RoomId from, const ExitDirEnum dir, const RoomId to) {
+        m.connect(from, dir, to);
+        door(from, dir);
+        door(to, opposite(dir));
+    };
+    const RoomId a = m.add(0, 10);
+    const RoomId b = m.add(1, 11);
+    both(a, ExitDirEnum::EAST, b); // a two-way door
+
+    // One-way: c has a door east into d, but d has no way back.
+    const RoomId c = m.add(2, 12);
+    const RoomId d = m.add(3, 13);
+    m.apply(Change{exit_change_types::ModifyExitConnection{ChangeTypeEnum::Add,
+                                                           c,
+                                                           ExitDirEnum::EAST,
+                                                           d,
+                                                           WaysEnum::OneWay}});
+    door(c, ExitDirEnum::EAST);
+
+    // The reverse exit is a plain exit, not a door.
+    const RoomId e = m.add(4, 14);
+    const RoomId f = m.add(5, 15);
+    m.connect(e, ExitDirEnum::EAST, f);
+    door(e, ExitDirEnum::EAST);
+
+    // Two targets for one exit.
+    const RoomId g = m.add(6, 16);
+    const RoomId h = m.add(7, 17);
+    const RoomId i = m.add(8, 18);
+    both(g, ExitDirEnum::EAST, h);
+    m.connect(g, ExitDirEnum::EAST, i);
+
+    auto now = DoorTracker::Clock::time_point{};
+    DoorTracker tracker{[&now]() { return now; }};
+    const auto closed = DoorObservationEnum::CLOSED;
+    const auto east = ExitDirEnum::EAST;
+    const auto west = ExitDirEnum::WEST;
+    const auto cellOf = [](const int x) { return Coordinate{x, 0, 0}; };
+    const auto see = [&tracker](const int room, const char *exit) {
+        return tracker.receive(roomInfo(room, exit));
+    };
+    const char *const eastClosed = R"({"e":{"id":1,"name":"gate","flags":["closed"]}})";
+    const char *const westOpen = R"({"w":{"id":1,"name":"gate"}})";
+
+    // A two-way door: both halves get the state, and animate together.
+    auto changes = see(10, eastClosed);
+    QCOMPARE(changes.size(), size_t{1});
+    auto cells = resolveDoorCells(m.map, tracker, changes[0]);
+    QCOMPARE(cells.size(), size_t{2});
+    QVERIFY(cells[0] == (DoorCell{cellOf(0), east, closed, false}));
+    QVERIFY(cells[1] == (DoorCell{cellOf(1), west, closed, false}));
+
+    // The neighbour is seen later and open: it is newer, and both halves follow it.
+    now += std::chrono::minutes(1);
+    changes = see(11, westOpen);
+    cells = resolveDoorCells(m.map, tracker, changes[0]);
+    QCOMPARE(cells.size(), size_t{2});
+    QVERIFY(cells[0] == (DoorCell{cellOf(1), west, DoorObservationEnum::OPEN, false}));
+    QVERIFY(cells[1] == (DoorCell{cellOf(0), east, DoorObservationEnum::OPEN, false}));
+
+    // The older side expires while the newer one is still fresh: the newer one keeps the door.
+    now += DoorTracker::DOOR_TTL - std::chrono::seconds(30);
+    const auto expired = tracker.expire();
+    QCOMPARE(expired.size(), size_t{1});
+    QVERIFY(expired[0] == (DoorChange{ServerRoomId{10}, east, std::nullopt, false}));
+    cells = resolveDoorCells(m.map, tracker, expired[0]);
+    QCOMPARE(cells.size(), size_t{2});
+    QVERIFY(cells[0] == (DoorCell{cellOf(0), east, DoorObservationEnum::OPEN, false}));
+    QVERIFY(cells[1] == (DoorCell{cellOf(1), west, DoorObservationEnum::OPEN, false}));
+
+    // Then the newer one expires too: both halves are back to the map.
+    now += std::chrono::minutes(1);
+    const auto expired2 = tracker.expire();
+    QCOMPARE(expired2.size(), size_t{1});
+    cells = resolveDoorCells(m.map, tracker, expired2[0]);
+    QCOMPARE(cells.size(), size_t{2});
+    QVERIFY(!cells[0].state.has_value());
+    QVERIFY(!cells[1].state.has_value());
+
+    // One-way, a reverse that is not a door, and two targets: only the observed cell.
+    for (const auto &[room, x] : {std::pair{12, 2}, std::pair{14, 4}, std::pair{16, 6}}) {
+        changes = see(room, eastClosed);
+        QCOMPARE(changes.size(), size_t{1});
+        cells = resolveDoorCells(m.map, tracker, changes[0]);
+        QCOMPARE(cells.size(), size_t{1});
+        QVERIFY(cells[0] == (DoorCell{cellOf(x), east, closed, false}));
+    }
+
+    // Not on the map at all: nothing to draw.
+    changes = see(99, eastClosed);
+    QVERIFY(resolveDoorCells(m.map, tracker, changes[0]).empty());
 }
 
 void TestProxy::doorTrackerExpiryTest()

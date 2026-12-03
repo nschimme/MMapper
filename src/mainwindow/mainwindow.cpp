@@ -31,6 +31,7 @@
 #include "../media/MediaLibrary.h"
 #include "../mpi/RemoteEditPanel.h"
 #include "../mpi/remoteedit.h"
+#include "../observer/DoorCells.h"
 #include "../observer/DoorTracker.h"
 #include "../observer/ExplorerVisibilityService.h"
 #include "../observer/KnownRoomsTracker.h"
@@ -1440,25 +1441,23 @@ void MainWindow::applyDoorChanges(const std::vector<DoorChange> &changes)
     }
     const Map map = m_mapData->getCurrentMap();
     for (const DoorChange &change : changes) {
-        const RoomHandle room = map.findRoomHandle(change.room);
-        if (!room.exists()) {
-            continue;
-        }
-        int state = DoorStateTexture::UNKNOWN;
-        if (change.state) {
-            switch (*change.state) {
-            case DoorObservationEnum::CLOSED:
-                state = DoorStateTexture::CLOSED;
-                break;
-            case DoorObservationEnum::OPEN:
-                state = DoorStateTexture::OPEN;
-                break;
-            case DoorObservationEnum::BROKEN:
-                state = DoorStateTexture::BROKEN;
-                break;
+        for (const DoorCell &door : resolveDoorCells(map, m_doorTracker, change)) {
+            int state = DoorStateTexture::UNKNOWN;
+            if (door.state) {
+                switch (*door.state) {
+                case DoorObservationEnum::CLOSED:
+                    state = DoorStateTexture::CLOSED;
+                    break;
+                case DoorObservationEnum::OPEN:
+                    state = DoorStateTexture::OPEN;
+                    break;
+                case DoorObservationEnum::BROKEN:
+                    state = DoorStateTexture::BROKEN;
+                    break;
+                }
             }
+            canvas->slot_setDoorState(door.cell, door.dir, state, door.animate);
         }
-        canvas->slot_setDoorState(room.getPosition(), change.dir, state, change.animate);
     }
 }
 

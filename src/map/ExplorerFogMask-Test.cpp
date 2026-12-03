@@ -110,9 +110,40 @@ void testUndiscoveredLevel()
 
 } // namespace
 
+static void testDiffTexelSpans()
+{
+    // 4 x 2 x 2 layout.
+    std::vector<uint8_t> a(16, 0);
+    std::vector<uint8_t> b = a;
+    TEST_ASSERT(diffTexelSpans(a, b, 4, 2, 2).empty());
+
+    b[1] = 9;  // z0 y0 x1
+    b[3] = 9;  // z0 y0 x3: same row, one span from 1 to 3
+    b[12] = 7; // z1 y1 x0
+    const auto spans = diffTexelSpans(a, b, 4, 2, 2);
+    TEST_ASSERT(spans.size() == 2);
+    TEST_ASSERT(spans[0].x == 1 && spans[0].y == 0 && spans[0].z == 0 && spans[0].length == 3);
+    TEST_ASSERT(spans[1].x == 0 && spans[1].y == 1 && spans[1].z == 1 && spans[1].length == 1);
+
+    // Applying the spans turns one image into the other.
+    std::vector<uint8_t> c = a;
+    for (const TexelSpan &s : spans) {
+        for (int i = 0; i < s.length; ++i) {
+            const size_t at = (static_cast<size_t>(s.z) * 2 + static_cast<size_t>(s.y)) * 4
+                              + static_cast<size_t>(s.x + i);
+            c[at] = b[at];
+        }
+    }
+    TEST_ASSERT(c == b);
+
+    // A different layout is refused (fail closed: nothing is patched).
+    TEST_ASSERT(diffTexelSpans(a, std::vector<uint8_t>(8, 1), 4, 2, 2).empty());
+}
+
 namespace test {
 void testExplorerFogMask()
 {
+    testDiffTexelSpans();
     testMask();
     testUndiscoveredLevel();
 }

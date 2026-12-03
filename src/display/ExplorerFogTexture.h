@@ -8,6 +8,8 @@
 
 #include <memory>
 #include <optional>
+#include <unordered_set>
+#include <vector>
 
 class OpenGL;
 
@@ -28,12 +30,23 @@ private:
     MMTextureId m_textureId = INVALID_MM_TEXTURE_ID;
     std::shared_ptr<const ExplorerFogMask> m_uploadedBase;
     std::optional<Coordinate> m_uploadedShown;
+    // What the GPU texture holds right now, so a new base is patched in place (only the texels
+    // that differ are sent) instead of replacing the whole texture.
+    std::vector<uint8_t> m_gpu;
+    // Cells the player has stood in since the texture was created (indices into the mask). One
+    // that the base still calls undiscovered is shown: the mask only catches up when
+    // Room.Known arrives.
+    std::unordered_set<size_t> m_visited;
     bool m_failed = false;
 
 private:
     void release(OpenGL &gl);
     NODISCARD bool upload(OpenGL &gl);
-    void patchCell(Coordinate cell, uint8_t value);
+    // What the texture should hold for the current base and player position.
+    NODISCARD std::vector<uint8_t> desiredTexels() const;
+    // Sends the texels of `desired` that differ from the GPU copy.
+    void patchTo(const std::vector<uint8_t> &desired);
+    NODISCARD bool sameLayoutAsUploaded() const;
 
 public:
     ExplorerFogTexture() = default;

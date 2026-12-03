@@ -1357,6 +1357,50 @@ void TestProxy::explorerServiceStaleResultTest()
     QVERIFY(service.getView().isHidden(a));
 }
 
+void TestProxy::explorerServicePublicBaseTest()
+{
+    mmqt::HideQDebug forThisTest;
+    ServiceMap m;
+    const RoomId a = m.add(0, 10);
+    const RoomId b = m.add(1, 11);
+    m.connect(a, ExitDirEnum::EAST, b);
+
+    // A base computed from nothing belongs to nobody: changing character keeps it on screen,
+    // so the map does not go blank while the new character's data is computed.
+    {
+        ExplorerVisibilityService service{nullptr};
+        service.setMap(m.map);
+        service.setActive(true);
+        QTRY_VERIFY(service.getBase() != nullptr);
+        const auto publicBase = service.getBase();
+        const auto publicMask = service.getFogMask();
+        service.onCharacterChanged();
+        QVERIFY(service.getBase() == publicBase);
+        QVERIFY(service.getFogMask() == publicMask);
+    }
+    // A base computed from a character's known rooms is theirs: it is dropped at once.
+    {
+        ExplorerVisibilityService service{nullptr};
+        service.setMap(m.map);
+        service.setKnown(serverIds({10}), 1, 1);
+        service.setActive(true);
+        QTRY_VERIFY(service.getBase() != nullptr);
+        service.onCharacterChanged();
+        QVERIFY(service.getBase() == nullptr);
+        QVERIFY(service.getFogMask() == nullptr);
+    }
+    // The same goes for finds.
+    {
+        ExplorerVisibilityService service{nullptr};
+        service.setMap(m.map);
+        service.setDiscoveredExits(exitSet({{10, ExitDirEnum::EAST}}), 1);
+        service.setActive(true);
+        QTRY_VERIFY(service.getBase() != nullptr);
+        service.onDisconnected();
+        QVERIFY(service.getBase() == nullptr);
+    }
+}
+
 namespace {
 GmcpMessage roomInfo(const int id, const char *const exits)
 {

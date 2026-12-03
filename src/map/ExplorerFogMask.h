@@ -68,6 +68,25 @@ struct NODISCARD ExplorerFogMask final
 NODISCARD extern ExplorerFogMask buildExplorerFogMask(
     const Map &map, const ExplorerView &view, uint8_t undiscoveredTexel = ExplorerFogMask::SHOWN);
 
+// A run of `length` texels in one row (x, y) of layer z that differ between two byte images of
+// the same width x height x depth layout. Used to patch a texture in place instead of replacing
+// it: a step of the player changes a few texels, not the whole world.
+struct NODISCARD TexelSpan final
+{
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    int length = 0;
+};
+
+// The smallest set of spans (at most one per row, from the first to the last differing texel)
+// that turns `before` into `after`. Both must hold width * height * depth bytes.
+NODISCARD extern std::vector<TexelSpan> diffTexelSpans(const std::vector<uint8_t> &before,
+                                                       const std::vector<uint8_t> &after,
+                                                       int width,
+                                                       int height,
+                                                       int depth);
+
 namespace test {
 extern void testExplorerFogMask();
 } // namespace test

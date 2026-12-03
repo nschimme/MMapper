@@ -59,12 +59,15 @@ void ExplorerFogTexture::release(OpenGL &gl)
     m_textureId = INVALID_MM_TEXTURE_ID;
     m_uploadedBase.reset();
     m_uploadedShown.reset();
+    m_gpu.clear();
+    m_visited.clear();
 }
 
 bool ExplorerFogTexture::upload(OpenGL &gl)
 {
     release(gl);
     const ExplorerFogMask &mask = *m_base;
+    const std::vector<uint8_t> initial = desiredTexels();
 
     QOpenGLContext *const ctx = QOpenGLContext::currentContext();
     if (ctx == nullptr) {
@@ -84,7 +87,7 @@ bool ExplorerFogTexture::upload(OpenGL &gl)
 
     auto texture = MMTexture::alloc(
         QOpenGLTexture::Target2DArray,
-        [&mask](QOpenGLTexture &tex) {
+        [&mask, &initial](QOpenGLTexture &tex) {
             tex.setFormat(QOpenGLTexture::R8_UNorm);
             tex.setSize(mask.width, mask.height);
             tex.setLayers(mask.depth);
@@ -105,13 +108,14 @@ bool ExplorerFogTexture::upload(OpenGL &gl)
                         QOpenGLTexture::CubeMapPositiveX,
                         QOpenGLTexture::Red,
                         QOpenGLTexture::UInt8,
-                        mask.texels.data(),
+                        initial.data(),
                         &options);
         },
         /*forbidUpdates=*/true);
     if (texture == nullptr || !texture->get()->isCreated()) {
         return false;
     }
+    m_gpu = initial;
 
     m_textureId = allocateTextureId();
     texture->setId(m_textureId);
@@ -121,27 +125,61 @@ bool ExplorerFogTexture::upload(OpenGL &gl)
     return true;
 }
 
-void ExplorerFogTexture::patchCell(const Coordinate cell, const uint8_t value)
+bool ExplorerFogTexture::sameLayoutAsUploaded() const
+{
+    if (m_uploadedBase == nullptr || m_base == nullptr) {
+        return false;
+    }
+    const ExplorerFogMask &a = *m_uploadedBase;
+    const ExplorerFogMask &b = *m_base;
+    return a.min == b.min && a.width == b.width && a.height == b.height && a.depth == b.depth;
+}
+
+std::vector<uint8_t> ExplorerFogTexture::desiredTexels() const
+{
+    const ExplorerFogMask &mask = *m_base;
+    std::vector<uint8_t> out = mask.texels;
+    for (const size_t index : m_visited) {
+        if (index < out.size()) {
+            out[index] = ExplorerFogMask::texelAfterLeaving(out[index]);
+        }
+    }
+    if (m_shown && mask.contains(*m_shown)) {
+        out[mask.indexOf(*m_shown)] = ExplorerFogMask::SHOWN;
+    }
+    return out;
+}
+
+void ExplorerFogTexture::patchTo(const std::vector<uint8_t> &desired)
 {
     const ExplorerFogMask &mask = *m_uploadedBase;
-    if (!mask.contains(cell) || m_texture == nullptr) {
-        return;
-    }
+    const std::vector<TexelSpan> spans = diffTexelSpans(m_gpu,
+                                                        desired,
+                                                        mask.width,
+                                                        mask.height,
+                                                        mask.depth);
     QOpenGLPixelTransferOptions options;
     options.setAlignment(1);
-    // The z offset of this overload is ignored for array textures: the layer selects the level.
-    m_texture->get()->setData(cell.x - mask.min.x,
-                              cell.y - mask.min.y,
-                              0,
-                              1,
-                              1,
-                              1,
-                              0,
-                              cell.z - mask.min.z,
-                              QOpenGLTexture::Red,
-                              QOpenGLTexture::UInt8,
-                              &value,
-                              &options);
+    for (const TexelSpan &span : spans) {
+        const size_t at = (static_cast<size_t>(span.z) * static_cast<size_t>(mask.height)
+                           + static_cast<size_t>(span.y))
+                              * static_cast<size_t>(mask.width)
+                          + static_cast<size_t>(span.x);
+        // The z offset of this overload is ignored for array textures: the layer selects the level.
+        m_texture->get()->setData(span.x,
+                                  span.y,
+                                  0,
+                                  span.length,
+                                  1,
+                                  1,
+                                  0,
+                                  span.z,
+                                  QOpenGLTexture::Red,
+                                  QOpenGLTexture::UInt8,
+                                  desired.data() + at,
+                                  &options);
+    }
+    m_gpu = desired;
 }
 
 GLRenderState ExplorerFogTexture::prepare(OpenGL &gl)
@@ -158,23 +196,35 @@ GLRenderState ExplorerFogTexture::prepare(OpenGL &gl)
         return hideEverything();
     }
 
+    bool dirty = false;
     if (m_uploadedBase != m_base) {
-        m_failed = !upload(gl);
+        if (m_texture != nullptr && sameLayoutAsUploaded()) {
+            // Same layout: patch the texture in place. Never replace it, or the map would have
+            // nothing to read for a moment and the player's cell would be forgotten.
+            m_uploadedBase = m_base;
+            dirty = true;
+        } else {
+            m_failed = !upload(gl);
+            if (!m_failed) {
+                m_uploadedBase = m_base;
+                m_uploadedShown = m_shown;
+            }
+        }
     }
     if (m_failed || m_texture == nullptr) {
         return hideEverything();
     }
 
     if (m_shown != m_uploadedShown) {
-        // Put the old room back to what the base says, then show the new one.
-        if (m_uploadedShown) {
-            patchCell(*m_uploadedShown,
-                      ExplorerFogMask::texelAfterLeaving(m_uploadedBase->at(*m_uploadedShown)));
-        }
-        if (m_shown) {
-            patchCell(*m_shown, ExplorerFogMask::SHOWN);
+        // The cell the player left stays discovered even if the base has not caught up.
+        if (m_uploadedShown && m_uploadedBase->contains(*m_uploadedShown)) {
+            m_visited.insert(m_uploadedBase->indexOf(*m_uploadedShown));
         }
         m_uploadedShown = m_shown;
+        dirty = true;
+    }
+    if (dirty) {
+        patchTo(desiredTexels());
     }
 
     const ExplorerFogMask &mask = *m_uploadedBase;

@@ -65,6 +65,9 @@ private:
         std::shared_ptr<const ExplorerFogMask> mask;
         // Which secret exits are found, for `base`'s discovered exits.
         std::shared_ptr<const ExplorerFoundMask> found;
+        // Computed with no known rooms, no found exits and no placed rooms: the public base map,
+        // which belongs to nobody and so is safe to keep when the character changes.
+        bool publicInputs = false;
     };
     // Bumped whenever the base stops being valid for whoever is playing (activation, map load,
     // character change, disconnect). A result computed in an older epoch must never be shown:
@@ -74,9 +77,14 @@ private:
     std::shared_ptr<const ExplorerVisibility> m_base;
     std::shared_ptr<const ExplorerFogMask> m_mask;
     std::shared_ptr<const ExplorerFoundMask> m_found;
+    // m_base was computed from public inputs only (see Computed::publicInputs).
+    bool m_basePublic = false;
     ExplorerView m_view;
     QTimer m_timer;
 
+    // Like resetBase(), but a base that holds nobody's discoveries stays on screen until the
+    // new result arrives, so changing character does not blank the map.
+    void resetBaseKeepingPublic();
     void inputsChanged();
     void resetBase();
     void rebuildView();

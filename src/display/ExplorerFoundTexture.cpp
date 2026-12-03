@@ -4,6 +4,7 @@
 #include "ExplorerFoundTexture.h"
 
 #include "../global/logging.h"
+#include "../map/ExplorerFogMask.h"
 #include "../opengl/OpenGL.h"
 #include "Textures.h"
 
@@ -66,12 +67,7 @@ bool ExplorerFoundTexture::upload(OpenGL &gl)
     }
 
     // The base with the finds that came in on their own: those may be newer than the base.
-    m_contents = mask.texels;
-    for (const FoundSecretTexel &p : m_patches) {
-        if (mask.contains(p.cell)) {
-            m_contents[mask.indexOf(p.cell)] |= foundSecretBit(p.dir);
-        }
-    }
+    m_contents = desiredTexels();
 
     auto texture = MMTexture::alloc(
         QOpenGLTexture::Target2DArray,
@@ -139,6 +135,59 @@ void ExplorerFoundTexture::patchTexel(const FoundSecretTexel &patch)
                               &options);
 }
 
+std::vector<uint8_t> ExplorerFoundTexture::desiredTexels() const
+{
+    const ExplorerFoundMask &mask = *m_base;
+    std::vector<uint8_t> out = mask.texels;
+    for (const FoundSecretTexel &p : m_patches) {
+        if (mask.contains(p.cell)) {
+            out[mask.indexOf(p.cell)] |= foundSecretBit(p.dir);
+        }
+    }
+    return out;
+}
+
+bool ExplorerFoundTexture::sameLayoutAsUploaded() const
+{
+    if (m_uploadedBase == nullptr || m_base == nullptr) {
+        return false;
+    }
+    const ExplorerFoundMask &a = *m_uploadedBase;
+    const ExplorerFoundMask &b = *m_base;
+    return a.min == b.min && a.width == b.width && a.height == b.height && a.depth == b.depth;
+}
+
+void ExplorerFoundTexture::patchTo(const std::vector<uint8_t> &desired)
+{
+    const ExplorerFoundMask &mask = *m_base;
+    const std::vector<TexelSpan> spans = diffTexelSpans(m_contents,
+                                                        desired,
+                                                        mask.width,
+                                                        mask.height,
+                                                        mask.depth);
+    QOpenGLPixelTransferOptions options;
+    options.setAlignment(1);
+    for (const TexelSpan &span : spans) {
+        const size_t at = (static_cast<size_t>(span.z) * static_cast<size_t>(mask.height)
+                           + static_cast<size_t>(span.y))
+                              * static_cast<size_t>(mask.width)
+                          + static_cast<size_t>(span.x);
+        m_texture->get()->setData(span.x,
+                                  span.y,
+                                  0,
+                                  span.length,
+                                  1,
+                                  1,
+                                  0,
+                                  span.z,
+                                  QOpenGLTexture::Red_Integer,
+                                  QOpenGLTexture::UInt8,
+                                  desired.data() + at,
+                                  &options);
+    }
+    m_contents = desired;
+}
+
 GLRenderState ExplorerFoundTexture::prepare(OpenGL &gl, const GLRenderState &state)
 {
     if (!m_active || m_base == nullptr || m_base->empty()) {
@@ -150,7 +199,14 @@ GLRenderState ExplorerFoundTexture::prepare(OpenGL &gl, const GLRenderState &sta
     }
 
     if (m_uploadedBase != m_base) {
-        m_failed = !upload(gl);
+        if (m_texture != nullptr && sameLayoutAsUploaded()) {
+            // Same layout: patch in place, never replace the texture (see ExplorerFogTexture).
+            patchTo(desiredTexels());
+            m_uploadedBase = m_base;
+            m_appliedPatches = m_patches.size();
+        } else {
+            m_failed = !upload(gl);
+        }
     }
     if (m_failed || m_texture == nullptr) {
         return state;

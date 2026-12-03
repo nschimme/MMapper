@@ -40,6 +40,11 @@ private:
     void release(OpenGL &gl);
     NODISCARD bool upload(OpenGL &gl);
     void patchTexel(const FoundSecretTexel &patch);
+    // The base with every find that came in on its own set on top.
+    NODISCARD std::vector<uint8_t> desiredTexels() const;
+    // Sends the texels of the new base that differ from what the texture holds.
+    void patchTo(const std::vector<uint8_t> &desired);
+    NODISCARD bool sameLayoutAsUploaded() const;
 
 public:
     ExplorerFoundTexture() = default;

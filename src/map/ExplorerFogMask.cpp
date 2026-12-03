@@ -39,3 +39,37 @@ ExplorerFogMask buildExplorerFogMask(const Map &map,
     });
     return mask;
 }
+
+std::vector<TexelSpan> diffTexelSpans(const std::vector<uint8_t> &before,
+                                      const std::vector<uint8_t> &after,
+                                      const int width,
+                                      const int height,
+                                      const int depth)
+{
+    std::vector<TexelSpan> spans;
+    const size_t w = static_cast<size_t>(width);
+    if (before.size() != after.size()
+        || before.size() != w * static_cast<size_t>(height) * static_cast<size_t>(depth)) {
+        return spans;
+    }
+    for (int z = 0; z < depth; ++z) {
+        for (int y = 0; y < height; ++y) {
+            const size_t row = (static_cast<size_t>(z) * static_cast<size_t>(height)
+                                + static_cast<size_t>(y))
+                               * w;
+            size_t first = w;
+            size_t last = 0;
+            for (size_t x = 0; x < w; ++x) {
+                if (before[row + x] != after[row + x]) {
+                    first = std::min(first, x);
+                    last = x;
+                }
+            }
+            if (first < w) {
+                spans.push_back(
+                    TexelSpan{static_cast<int>(first), y, z, static_cast<int>(last - first + 1)});
+            }
+        }
+    }
+    return spans;
+}

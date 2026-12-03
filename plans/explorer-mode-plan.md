@@ -1,4 +1,4 @@
-# Explorer Mode: Plan (v2.3, advisor-reviewed twice, decisions settled)
+# Explorer Mode: Plan (v2.4, advisor-reviewed, decisions settled)
 
 ## 1. Goal
 
@@ -165,7 +165,7 @@ published. Whether any such mark exists on the shipped map has not been checked.
 | Door open/closed/broken | 60 min TTL | `DoorTracker` (session; phase 4) | no |
 | Discovered secret exits | permanent, per character | `KnownRoomsTracker` plus `DiscoveredExitsStore` (`.exits` file) | yes |
 | Known rooms | permanent, per character | `KnownRoomsTracker` plus `KnownRoomsStore` (`.bin` file) | yes |
-| Fog mask, door-state texture | derived | renderer | no |
+| Fog mask, found mask, door-state texture | derived | renderer; patched in place from a CPU mirror (planned: one world-state texture) | no |
 
 - Trackers follow the repo pattern (`AdventureTracker`, `MumeClock`): created in `MainWindow`
   with a `GameObserver&`, subscribed to GMCP signals, exposing state and a change signal.
@@ -244,7 +244,7 @@ group markers, exports, and **Offline mode's room descriptions and walking** (se
 | 0 | **Landed on this branch.** Unchanged #566 port, then: no default negotiation, `KnownRoomsStore`, fail-closed semantics, `KnownRoomsTracker` (disabled by default). Coordinating with the #566 author is a separate, human step. | none (one parser change, see below) |
 | 1 | **Landed on this branch** (read-only enforcement moved to Phase 2): the tracker (runs while Explore is the mode), `EXPLORE` mode, the visibility policy and effective exit view (`src/map/ExplorerVisibility`), and discovered-exit recording and persistence. The policy has no consumer yet, and its `placedRooms` input is defined but nothing feeds it. | Explore |
 | 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Read-only enforcement is done. Done since: `_mark` and the infomark dialog (unreachable in Explore), the id-taking parser commands, `_room goto` (refused), the description panel and the hint dots. Decided as is: group beacons, scroll extents (section 11). Seen in the app on the shipped map (section 11 step 1). | Explore |
-| 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Seen on the shipped map at Subtle and Severe (desktop GL under Mesa); the shader passed glslang for GL 330 and ES 300 before the dimming was added, and the dimming itself has not been run on ES or WebGL. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Landed: the preset dropdown (Off, Subtle, Medium, Severe; Off by default). Next: dim infomarks, labels and names (other shaders) by the same level. (The experimental flag was removed early, at the user's request.) | Explore |
+| 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Seen on the shipped map at Subtle and Severe (desktop GL under Mesa); the shader passed glslang for GL 330 and ES 300 before the dimming was added, and the dimming itself has not been run on ES or WebGL. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Landed: the preset dropdown (Off, Subtle, Medium, Severe; Off by default). Landed since: the fog and found textures are patched in place, not replaced (section 11). Next: dim infomarks, labels and names (other shaders) by the same level. (The experimental flag was removed early, at the user's request.) | Explore |
 | 4 | **Landed except the items below** (user decision: in scope for this branch). `DoorTracker` (`src/observer/DoorTracker`, tested with an injectable clock) learns doors from `Room.Info` and from `Room.UpdateExits` (what MUME sends when a door changes while you stand in the room; it has no room id and lists only the changed exits), reports every sighting, and animates only a live change in the room you stand in; first sight, re-entry and a stale gap snap; entries expire after 60 minutes. `resolveDoorCells` (`src/observer/DoorCells`, tested) puts a change on both halves of a two-way door. `DoorStateTexture` (R16UI array texture, two bits per direction, one texel patch per change) and the room shader draw a door dimmer when it is open or broken and blend over 250 ms (`animateDoors`, default on, with a checkbox in Preferences > Graphics > Room Details), with a shake for a broken one. Doors of the map carry their direction in the quad tag (`FormEnum::PLAIN_DOOR`). It is a fade, not a swing about the hinge. Seen working offline in Play mode on a hand-made map (section 11); never against real MUME, in Explore, or with the shake. Still to do: secret exits as a door state (so a find plays the door animation and needs no remesh), connection lines and door names reading the state, and "Reduce motion" (Phase 5). | **all modes** |
 | 5 | Reveal animation, reduce motion, docs (frontier was dropped, see section 2) | Explore (reduce motion: all) |
 
@@ -414,6 +414,69 @@ unfound secret not being in `Room.Info` and being listed with `"hidden"` after i
 Explore a secret drawing as a plain wall until found. Start the next session by asking what the
 user saw.
 
+**Session of 2026-12-02: the flash and the lag (read this first).** The user saw the map flash
+and lag after a find or a newly known room. Findings, from `[explore-diag]` logs (temporary,
+removed again; re-add by logging in `slot_setExplorerExits`, `slot_setExplorerVisible`,
+`forceUpdateMeshes`, `finishPendingMapBatches` and each `inputsChanged()` caller):
+- **The flash is the mesh being remade.** The user's words: "just the standard map flashing of the
+  mesh being remade". Every secret find and every newly known room that adds a visible room starts
+  a full background remesh (about 1 to 2 s on the shipped map in a Debug build; a 5 s gap seen once
+  was a second remesh queued behind the first). Nothing short of not remeshing removes it.
+- **Walking does not remesh.** Most steps log `visible N -> N unchanged`.
+- **A step did recompute the whole world** (about 0.85 s, off the GUI thread) because
+  `Room.Known.Add` flips undiscovered base rooms to discovered (`setKnown`; `Add` for an already
+  known room does not bump the revision). The texels change, the visible set does not.
+- **Fixed on this branch (uncommitted at the time of writing):** (1) the fog and found textures
+  are patched in place (`diffTexelSpans`, tested): only differing rows are sent, and a texture is
+  recreated only when the mask layout changes; the cell the player left stays discovered through a
+  `m_visited` set. (2) `ExplorerVisibilityService::resetBaseKeepingPublic()`: a character change or
+  disconnect keeps the on-screen base only if it was computed with no known rooms, no finds and no
+  placed rooms (`Computed::publicInputs`), so startup no longer blanks the map. A base with
+  discoveries is still dropped at once (it could belong to another character). Both tested, each
+  guard broken once to prove its test.
+- **Still blank at login:** the character changes twice during login. The second change finds a
+  base with discoveries and drops the meshes (`exits 0 -> N DROP meshes`, about 1 s). Not
+  investigated why it fires twice.
+- **Measured:** the shipped map's mask is 623 x 268 x 5 (834,820 cells; 99% of rooms on z=0). At
+  8 bytes per cell a world-state texture is about 6.7 MB. The GPU here allows 16384 / 8192 layers;
+  WebGL2 only guarantees 2048 per side and 256 layers, so a much bigger world would need tiling
+  behind a page table.
+- Weather is **not** a precedent for per-area patching: `GLWeather` pushes a few scalars through
+  the `UboManager` (a dirty flag per uniform block) and uses a static noise texture. The dirty-flag
+  idea is the only thing to reuse.
+
+**Decided direction (user, 2026-12-02): shader-driven visibility, "uber data".** One world-state
+texture (an integer 2D array texture, one layer per z, one texel per cell, `texelFetch` with
+`highp usampler2DArray`; ES 3.0 and WebGL2 only: no SSBO, texture buffer or geometry shader) that
+holds fog, found-secret bits and door state, patched in sections with dirty rectangles from a CPU
+mirror. The mesh then depends only on the map, never on discovery. This replaces the open question
+that was section 11 item 4 and makes the remesh branches in `slot_setExplorerVisible` and
+`slot_setExplorerExits` go away. The user stopped here to continue later; **nothing of this part
+is built**. Order (from the advisor, not yet started):
+1. **Invariant and its test.** In Explore, meshing the shipped map with empty discovery and with
+   full discovery must give identical output. Stop feeding `m_explorerExits` and
+   `m_explorerVisible` into `generateBatches` (keep them for the CPU consumers: Find Rooms, paths,
+   panel, infomarks).
+2. **Merge fog, found and door state into one world-state texture** (texel width: 4 or 8 bytes;
+   timestamps for the reveal fade and the door animation do not fit in 4). The worker should send
+   deltas, not whole masks. This also lets an incremental flood from a found exit patch the rooms
+   behind it at once instead of waiting for the ~0.85 s recompute (tell the user "instant" is only
+   true with this step).
+3. **Tag everything that is still baked from the visible or exit set.** Today connections draw
+   through `ConnectionDrawerBuffers` as `ColorVert` (position and colour only) on the `plain`
+   shaders, so they cannot read a texture: they need a new vertex format carrying both end cells
+   plus a secret/direction tag, and a shader that samples the world-state texture (a per-fragment
+   fog test would leak across empty cells, which is why plan section 5 says both end cells per
+   vertex). Same for streams on secret exits (untagged today), door names and room names (the
+   `FontVert3d` path and `font` shader; fold in the fog-level dimming from remaining item 2, it
+   needs the same sampling). Infomarks stay on the CPU path.
+4. **Delete the remesh branches** and their `m_explorerRemeshRequested` flag.
+5. Keep the constraints: each sampler its own unit, `highp` on integer samplers in ES, an unbound
+   or oversized texture hides everything (fail closed), a leak test per changed shader.
+Files to read first: `src/display/Connections.{h,cpp}`, `MapCanvasRoomDrawer.cpp`
+(`generateAllLayerMeshes`, `generateMapDataFinisher`), `src/resources/shaders/legacy/{plain,font,room}`,
+`src/display/{ExplorerFogTexture,ExplorerFoundTexture,DoorStateTexture}.*`.
+
 **Remaining work, in order:**
 1. **Residuals of Phase 4, all unverified:** Explore mode (including a found secret's door form),
    the broken-door shake, the 60 minute expiry, and the fade itself (one capture 0.25 s after the
@@ -427,15 +490,8 @@ user saw.
 3. **Phase 5:** reveal animation; two settings per section 3.4, a global "Reduce motion" that
    disables every animation (including door fades) and "Animate discoveries" in the Fog group
    ("Animate doors" already exists and applies in every mode); docs.
-4. **Open question for the user: secret exits as a door state, and connection lines and door names
-   reading the door state in their shaders (section 7).** It buys the found-secret door animation
-   promised in section 3 ("the door animation plays once"), and a find showing at once, with the
-   connection line and door name, instead of after the background remesh (about 1 s on the shipped
-   map: the 2,822 hidden-exit rewrite is about 160 ms, the visibility recompute about 850 ms, and
-   the mesh pass about 1 s, all off the GUI thread). Skipping it loses the found-secret animation
-   and leaves the slower reveal; the remesh itself is correct today. The previous session's
-   recommendation, which is not a decision: leave it until the slow reveal is actually seen on a
-   big map, but do it if the found-secret animation matters to the user.
+4. **Decided (2026-12-02): secret exits as a door state, and connection lines, streams and names
+   reading it, as part of the shader-driven plan above.** Not started.
 5. Small: label text overhang into a hidden cell; Explore shares Map mode's toolbar icon;
    `exploreModePersistenceTest` should snapshot the whole config; the parchment look of section
    3.4 (the levels are brightness-only); ES 3.0 / WebGL for the shader changes (no glslang here);

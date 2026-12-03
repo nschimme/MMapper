@@ -45,6 +45,18 @@ void ExplorerVisibilityService::resetBase()
     m_base.reset();
     m_mask.reset();
     m_found.reset();
+    m_basePublic = false;
+    m_publishedRevision = 0;
+    ++m_epoch;
+}
+
+void ExplorerVisibilityService::resetBaseKeepingPublic()
+{
+    if (!m_basePublic || m_base == nullptr) {
+        resetBase();
+        return;
+    }
+    // Same base, same mask: only what is computed from now on belongs to the new inputs.
     m_publishedRevision = 0;
     ++m_epoch;
 }
@@ -67,11 +79,12 @@ void ExplorerVisibilityService::launch()
     in.currentRoom = std::nullopt; // applied as an overlay by ExplorerView
     in.placedRooms = m_placed;
     const uint8_t undiscoveredTexel = m_undiscoveredTexel;
+    const bool publicInputs = m_known.size() == 0 && m_exits.empty() && m_placed.empty();
     const uint64_t revision = m_inputRevision;
     const uint64_t epoch = m_epoch;
     m_future = std::async(
         std::launch::async,
-        [input = std::move(in), undiscoveredTexel, revision, epoch]() -> Computed {
+        [input = std::move(in), undiscoveredTexel, publicInputs, revision, epoch]() -> Computed {
             auto base = std::make_shared<const ExplorerVisibility>(computeExplorerVisibility(input));
             auto mask = std::make_shared<const ExplorerFogMask>(
                 buildExplorerFogMask(input.map,
@@ -82,7 +95,12 @@ void ExplorerVisibilityService::launch()
                                      undiscoveredTexel));
             auto found = std::make_shared<const ExplorerFoundMask>(
                 buildExplorerFoundMask(input.map, input.discoveredExits));
-            return Computed{epoch, revision, std::move(base), std::move(mask), std::move(found)};
+            return Computed{epoch,
+                            revision,
+                            std::move(base),
+                            std::move(mask),
+                            std::move(found),
+                            publicInputs};
         });
 }
 
@@ -110,6 +128,7 @@ void ExplorerVisibilityService::poll()
             m_base = std::move(result->base);
             m_mask = std::move(result->mask);
             m_found = std::move(result->found);
+            m_basePublic = result->publicInputs;
             if (!m_base->baseMapFound && !m_loggedNoBaseMap) {
                 m_loggedNoBaseMap = true;
                 MMLOG_INFO() << "[explore] The map has none of the base map's seed rooms; only "
@@ -213,7 +232,7 @@ void ExplorerVisibilityService::setDiscoveredExits(const DiscoveredExits &exits,
 void ExplorerVisibilityService::onCharacterChanged()
 {
     m_placed = RoomIdSet{};
-    resetBase();
+    resetBaseKeepingPublic();
     inputsChanged();
     rebuildView();
 }
@@ -221,7 +240,7 @@ void ExplorerVisibilityService::onCharacterChanged()
 void ExplorerVisibilityService::onDisconnected()
 {
     m_placed = RoomIdSet{};
-    resetBase();
+    resetBaseKeepingPublic();
     inputsChanged();
     rebuildView();
 }

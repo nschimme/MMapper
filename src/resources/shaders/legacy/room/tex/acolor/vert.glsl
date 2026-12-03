@@ -12,6 +12,8 @@ uniform int uFogEnabled;
 uniform ivec4 uFogMin;
 uniform ivec4 uFogSize;
 uniform sampler2DArray uFogMask;
+// Brightness of a base-map room the character has not discovered (mask texel UNDISCOVERED).
+uniform float uFogDim;
 
 // Secret exits the character has found. A quad tagged in bits 16-20 of aVertTexCol.w (see
 // RoomQuadTag.h) is one form of a secret exit: 1 = door form, 2 = wall form, direction in bits
@@ -47,14 +49,23 @@ void main()
 #endif
     ivec3 ioffset = ioffsets[gl_VertexID];
 
+    float fogBrightness = 1.0;
     if (uFogEnabled != 0) {
         // One instance is one room cell, so the whole quad is kept or dropped together.
         // A cell outside the mask is hidden, and so is any cell that is not fully shown
-        // (hinted cells are hidden until frontier hints exist).
+        // (hinted cells are hidden until frontier hints exist). An undiscovered base-map
+        // room (texel 192/255) is drawn dimmed.
         ivec3 cell = aVertTexCol.xyz - uFogMin.xyz;
         bool shown = all(greaterThanEqual(cell, ivec3(0))) && all(lessThan(cell, uFogSize.xyz));
         if (shown) {
-            shown = texelFetch(uFogMask, cell, 0).r > 0.99;
+            float texel = texelFetch(uFogMask, cell, 0).r;
+            if (texel > 0.99) {
+                // fully shown
+            } else if (abs(texel - 192.0 / 255.0) < 0.01) {
+                fogBrightness = uFogDim;
+            } else {
+                shown = false;
+            }
         }
         if (!shown) {
             vColor = vec4(0.0);
@@ -89,6 +100,7 @@ void main()
     int colorId = ((aVertTexCol.w >> 8) & 0xFF) % MAX_NAMED_COLORS;
 
     vColor = uNamedColors[colorId];
+    vColor.rgb *= fogBrightness;
     vTexCoord = vec3(ioffset.xy, float(texZ));
     gl_Position = uMVP * vec4(aVertTexCol.xyz + ioffset, 1.0);
 }

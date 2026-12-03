@@ -3,6 +3,7 @@
 
 #include "ExplorerFogTexture.h"
 
+#include "../configuration/configuration.h"
 #include "../global/logging.h"
 #include "../opengl/OpenGL.h"
 #include "Textures.h"
@@ -16,6 +17,22 @@ namespace { // anonymous
 
 // GL_MAX_ARRAY_TEXTURE_LAYERS is not in every header Qt exposes.
 constexpr GLenum MM_GL_MAX_ARRAY_TEXTURE_LAYERS = 0x88FF;
+
+// Brightness of an undiscovered base-map room per fog level (0 Off, 1 Subtle, 2 Medium,
+// 3 Severe). Off writes no UNDISCOVERED texel at all, so its value is never used.
+NODISCARD float exploreFogDim(const int level)
+{
+    switch (level) {
+    case 1:
+        return 0.75f;
+    case 2:
+        return 0.55f;
+    case 3:
+        return 0.35f;
+    default:
+        return 1.f;
+    }
+}
 
 NODISCARD GLRenderState hideEverything()
 {
@@ -151,7 +168,8 @@ GLRenderState ExplorerFogTexture::prepare(OpenGL &gl)
     if (m_shown != m_uploadedShown) {
         // Put the old room back to what the base says, then show the new one.
         if (m_uploadedShown) {
-            patchCell(*m_uploadedShown, m_uploadedBase->at(*m_uploadedShown));
+            patchCell(*m_uploadedShown,
+                      ExplorerFogMask::texelAfterLeaving(m_uploadedBase->at(*m_uploadedShown)));
         }
         if (m_shown) {
             patchCell(*m_shown, ExplorerFogMask::SHOWN);
@@ -163,5 +181,6 @@ GLRenderState ExplorerFogTexture::prepare(OpenGL &gl)
     GLRenderState::FogUniforms fog;
     fog.min = glm::ivec3{mask.min.x, mask.min.y, mask.min.z};
     fog.size = glm::ivec3{mask.width, mask.height, mask.depth};
+    fog.dim = exploreFogDim(getConfig().canvas.exploreFogLevel.get());
     return GLRenderState{}.withFog(m_textureId, fog);
 }

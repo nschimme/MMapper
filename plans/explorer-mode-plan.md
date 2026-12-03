@@ -412,9 +412,16 @@ Remaining work, in order:
    "Center" on a member is consistent with that; the scroll extents are the map bounds, which the
    public base map dominates (there is no zoom-to-fit). The infomarks edit dialog was not
    checked.
-3. **Fog dropdown, two steps.** (a) Teach the room shader `ExplorerFogMask::UNDISCOVERED` (dim
-   by level; patch the player's cell to `SHOWN`, section 3.4) and check it on a real map.
-   (b) Then the Preferences > Graphics dropdown, Off by default. Until (a), only Off is valid.
+3. **Fog levels: done, seen on the shipped map.** The room shader dims a cell whose texel is
+   `ExplorerFogMask::UNDISCOVERED` by `uFogDim` (Subtle 0.75, Medium 0.55, Severe 0.35); the
+   mask writes that texel when the level is not Off (`ExplorerVisibilityService::setFogLevel`; only
+   Off versus not Off recomputes); the player's cell goes to `SHOWN` on leaving
+   (`ExplorerFogMask::texelAfterLeaving`, tested); Preferences > Graphics has the dropdown
+   (config `explore.fogLevel`, default Off). Looked at Subtle and Severe on arda: dimmed and
+   readable. Not checked: ES 3.0 / WebGL (no glslang here; only desktop GL compiled), Medium, the
+   preferences page itself, the parchment look of section 3.4, and the dimming of infomarks, labels
+   and door names (they use other shaders and are not dimmed yet; section 3.4's matrix wants them
+   dimmed).
 4. **Known infomark gaps.** A label's text can overhang into a hidden cell, and "Export Base
    Map" keeps every infomark.
 5. Re-request `Room.Known` after a client `Core.Supports.Set` (after the live check).

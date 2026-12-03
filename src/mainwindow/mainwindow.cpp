@@ -703,6 +703,11 @@ void MainWindow::wireConnections()
         m_explorerVisibility->onDisconnected();
     });
 
+    setConfig().canvas.exploreFogLevel.registerChangeCallback(m_lifetime, [this]() {
+        m_explorerVisibility->setFogLevel(getConfig().canvas.exploreFogLevel.get());
+        syncCanvasFog(); // the strength is a uniform: redraw with it
+    });
+    m_explorerVisibility->setFogLevel(getConfig().canvas.exploreFogLevel.get());
     connect(m_explorerVisibility,
             &ExplorerVisibilityService::sig_changed,
             this,

@@ -23,10 +23,17 @@ struct NODISCARD ExplorerFogMask final
     static constexpr uint8_t HIDDEN = 0;
     static constexpr uint8_t FRONTIER = 128;
     static constexpr uint8_t SHOWN = 255;
-    // A base-map room that is not discovered, once fog dims it instead of showing it. The
-    // room-cell shader fogs every value below SHOWN, so nothing may write this value until it
-    // draws the level; see the `undiscoveredTexel` parameter below.
+    // A base-map room that is not discovered, which the room-cell shader draws dimmed (by
+    // uFogDim); see the `undiscoveredTexel` parameter below.
     static constexpr uint8_t UNDISCOVERED = 192;
+
+    // What a cell the player has just left shows: the player has stood there, so an undiscovered
+    // base-map room is discovered now (the mask only catches up when Room.Known arrives).
+    // Every other value is restored from the base.
+    NODISCARD static constexpr uint8_t texelAfterLeaving(const uint8_t base)
+    {
+        return base == UNDISCOVERED ? SHOWN : base;
+    }
 
     Coordinate min;
     int width = 0;

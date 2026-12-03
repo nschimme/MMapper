@@ -126,6 +126,15 @@ GraphicsPage::GraphicsPage(QWidget *parent)
         graphicsSettingsChanged();
     });
 
+    ui->exploreFogComboBox->addItems({tr("Off"), tr("Subtle"), tr("Medium"), tr("Severe")});
+    connect(ui->exploreFogComboBox,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this,
+            [this](const int index) {
+                setConfig().canvas.exploreFogLevel.set(index);
+                graphicsSettingsChanged();
+            });
+
     connect(ui->weatherTimeOfDaySlider, &QSlider::valueChanged, this, [this](const int value) {
         setConfig().canvas.weatherTimeOfDayIntensity.set(value);
         graphicsSettingsChanged();
@@ -193,6 +202,7 @@ void GraphicsPage::slot_loadConfig()
     ui->weatherAtmosphereSlider->setValue(settings.weatherAtmosphereIntensity.get());
     ui->weatherPrecipitationSlider->setValue(settings.weatherPrecipitationIntensity.get());
     ui->weatherTimeOfDaySlider->setValue(settings.weatherTimeOfDayIntensity.get());
+    ui->exploreFogComboBox->setCurrentIndex(settings.exploreFogLevel.get());
 }
 
 void GraphicsPage::syncAntialiasingSamplesComboBox()

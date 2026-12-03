@@ -307,6 +307,7 @@ ConstString KEY_WEATHER_PRECIPITATION_INTENSITY = "weather.precipitationIntensit
 ConstString KEY_MAP_FONT_FAMILY = "Map font family";
 ConstString KEY_MAP_FONT_SIZE = "Map font point size";
 ConstString KEY_WEATHER_TIME_OF_DAY_INTENSITY = "weather.todIntensity";
+ConstString KEY_EXPLORE_FOG_LEVEL = "explore.fogLevel";
 ConstString KEY_WINDOW_GEOMETRY = "Window Geometry";
 ConstString KEY_WINDOW_STATE = "Window State";
 ConstString KEY_WINDOW_STATE_COMPACT = "Window State Compact";
@@ -716,10 +717,12 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     weatherAtmosphereIntensity.set(conf.value(KEY_WEATHER_ATMOSPHERE_INTENSITY, 50).toInt());
     weatherPrecipitationIntensity.set(conf.value(KEY_WEATHER_PRECIPITATION_INTENSITY, 50).toInt());
     weatherTimeOfDayIntensity.set(conf.value(KEY_WEATHER_TIME_OF_DAY_INTENSITY, 50).toInt());
+    exploreFogLevel.set(conf.value(KEY_EXPLORE_FOG_LEVEL, 0).toInt());
 
     weatherAtmosphereIntensity.clamp(0, 100);
     weatherPrecipitationIntensity.clamp(0, 100);
     weatherTimeOfDayIntensity.clamp(0, 100);
+    exploreFogLevel.clamp(0, 3);
 }
 
 void Configuration::AccountSettings::read(const QSettings &conf)
@@ -929,6 +932,7 @@ void Configuration::CanvasSettings::write(QSettings &conf) const
     conf.setValue(KEY_WEATHER_ATMOSPHERE_INTENSITY, weatherAtmosphereIntensity.get());
     conf.setValue(KEY_WEATHER_PRECIPITATION_INTENSITY, weatherPrecipitationIntensity.get());
     conf.setValue(KEY_WEATHER_TIME_OF_DAY_INTENSITY, weatherTimeOfDayIntensity.get());
+    conf.setValue(KEY_EXPLORE_FOG_LEVEL, exploreFogLevel.get());
 }
 
 void Configuration::AccountSettings::write(QSettings &conf) const

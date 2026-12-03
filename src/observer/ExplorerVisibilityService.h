@@ -46,6 +46,8 @@ private:
     uint64_t m_exitsRevision = 0;
     // Rooms without a server ID that the path machine placed the player in this session.
     RoomIdSet m_placed;
+    // What an undiscovered base-map room gets in the fog mask: SHOWN (fog Off) or UNDISCOVERED.
+    uint8_t m_undiscoveredTexel = ExplorerFogMask::SHOWN;
 
     // Bumped whenever an input of the expensive computation changes: the cache key.
     uint64_t m_inputRevision = 0;
@@ -113,6 +115,9 @@ public:
     }
     NODISCARD std::optional<RoomId> getCurrentRoom() const { return m_current; }
     NODISCARD const RoomIdSet &getPlacedRooms() const { return m_placed; }
+    // The fog level (0 Off, 1 Subtle, 2 Medium, 3 Severe). Only Off versus not Off changes the
+    // mask; the strength itself is a shader uniform.
+    void setFogLevel(int level);
     // How many full computations were started; lets tests check the cache key.
     NODISCARD uint64_t getComputeCount() const { return m_computeCount; }
 

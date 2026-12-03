@@ -113,6 +113,7 @@ private:
         const glm::ivec3 fogSize = (fog && bound) ? fog->size : glm::ivec3{0};
         setIVec4("uFogMin", glm::ivec4{fogMin, 0});
         setIVec4("uFogSize", glm::ivec4{fogSize, 0});
+        setFloat("uFogDim", fog ? fog->dim : 1.f);
 
         // Found secret exits: without the texture nothing is found (a secret stays a wall).
         setTexture("uFoundMask", static_cast<int>(GLRenderState::FOUND_TEXTURE_UNIT));

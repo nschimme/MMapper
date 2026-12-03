@@ -94,6 +94,15 @@ void testUndiscoveredLevel()
     TEST_ASSERT(mask.at(Coordinate{1, 0, 0}) == ExplorerFogMask::UNDISCOVERED);
     TEST_ASSERT(mask.at(Coordinate{2, 0, 0}) == ExplorerFogMask::HIDDEN);
     TEST_ASSERT(ExplorerFogMask::UNDISCOVERED != ExplorerFogMask::HIDDEN);
+    // Leaving a cell: an undiscovered room becomes discovered, nothing else changes.
+    TEST_ASSERT(ExplorerFogMask::texelAfterLeaving(ExplorerFogMask::UNDISCOVERED)
+                == ExplorerFogMask::SHOWN);
+    TEST_ASSERT(ExplorerFogMask::texelAfterLeaving(ExplorerFogMask::SHOWN)
+                == ExplorerFogMask::SHOWN);
+    TEST_ASSERT(ExplorerFogMask::texelAfterLeaving(ExplorerFogMask::HIDDEN)
+                == ExplorerFogMask::HIDDEN);
+    TEST_ASSERT(ExplorerFogMask::texelAfterLeaving(ExplorerFogMask::FRONTIER)
+                == ExplorerFogMask::FRONTIER);
 
     // The player's own room is clear at every level.
     const auto standing = ExplorerView::makeActive(base, map, undiscovered, {});

@@ -66,20 +66,24 @@ void ExplorerVisibilityService::launch()
     in.discoveredExits = m_exits;
     in.currentRoom = std::nullopt; // applied as an overlay by ExplorerView
     in.placedRooms = m_placed;
+    const uint8_t undiscoveredTexel = m_undiscoveredTexel;
     const uint64_t revision = m_inputRevision;
     const uint64_t epoch = m_epoch;
-    m_future = std::async(std::launch::async, [input = std::move(in), revision, epoch]() -> Computed {
-        auto base = std::make_shared<const ExplorerVisibility>(computeExplorerVisibility(input));
-        auto mask = std::make_shared<const ExplorerFogMask>(
-            buildExplorerFogMask(input.map,
-                                 ExplorerView::makeActive(base,
-                                                          input.map,
-                                                          std::nullopt,
-                                                          input.discoveredExits)));
-        auto found = std::make_shared<const ExplorerFoundMask>(
-            buildExplorerFoundMask(input.map, input.discoveredExits));
-        return Computed{epoch, revision, std::move(base), std::move(mask), std::move(found)};
-    });
+    m_future = std::async(
+        std::launch::async,
+        [input = std::move(in), undiscoveredTexel, revision, epoch]() -> Computed {
+            auto base = std::make_shared<const ExplorerVisibility>(computeExplorerVisibility(input));
+            auto mask = std::make_shared<const ExplorerFogMask>(
+                buildExplorerFogMask(input.map,
+                                     ExplorerView::makeActive(base,
+                                                              input.map,
+                                                              std::nullopt,
+                                                              input.discoveredExits),
+                                     undiscoveredTexel));
+            auto found = std::make_shared<const ExplorerFoundMask>(
+                buildExplorerFoundMask(input.map, input.discoveredExits));
+            return Computed{epoch, revision, std::move(base), std::move(mask), std::move(found)};
+        });
 }
 
 void ExplorerVisibilityService::poll()
@@ -151,6 +155,16 @@ void ExplorerVisibilityService::onMapLoaded()
     resetBase();
     inputsChanged();
     rebuildView();
+}
+
+void ExplorerVisibilityService::setFogLevel(const int level)
+{
+    const uint8_t texel = level > 0 ? ExplorerFogMask::UNDISCOVERED : ExplorerFogMask::SHOWN;
+    if (texel == m_undiscoveredTexel) {
+        return;
+    }
+    m_undiscoveredTexel = texel;
+    inputsChanged();
 }
 
 void ExplorerVisibilityService::setCurrentRoom(const std::optional<RoomId> room)

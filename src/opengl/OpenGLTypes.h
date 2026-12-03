@@ -264,6 +264,8 @@ struct NODISCARD GLRenderState final
     {
         glm::ivec3 min{0};
         glm::ivec3 size{0};
+        // Brightness of a cell whose texel is ExplorerFogMask::UNDISCOVERED (1 = not dimmed).
+        float dim = 1.f;
     };
     // Explore-mode secret exits found by the character: textures[FOUND_TEXTURE_UNIT] is an R8UI
     // 2D array texture with one texel per map cell and a bit per direction, see

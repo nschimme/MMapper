@@ -428,6 +428,23 @@
         </property>
        </widget>
       </item>
+      <item row="3" column="0">
+       <widget class="QLabel" name="exploreFogLabel">
+        <property name="toolTip">
+         <string>Explore mode: how strongly rooms of the base map that you have not discovered yet are dimmed.</string>
+        </property>
+        <property name="text">
+         <string>Explore Mode Fog:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QComboBox" name="exploreFogComboBox">
+        <property name="toolTip">
+         <string>Explore mode: how strongly rooms of the base map that you have not discovered yet are dimmed.</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>

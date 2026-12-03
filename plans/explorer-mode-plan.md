@@ -396,9 +396,13 @@ Remaining work, in order:
    (no connection): the base map is drawn with its rooms, trails and overlays, as designed. A map
    without seed rooms (a 2021 map without server IDs) draws nothing and logs the fallback once.
    Found this way and fixed: the hint dots marked every room, and the Description Panel
-   described a hidden room (`updateDescriptionRoom` is gated). Open: with nothing connected the
-   marker sits on the map's saved position, which Explore does not treat as the current room (no
-   `sig_playerMoved`), so the "Connect to begin exploring" hint of section 3.3 does not exist.
+   described a hidden room (`updateDescriptionRoom` is gated, and refreshed when the base
+   visibility arrives). Disconnected, the marker sits on the map's saved position, which Explore
+   does not treat as the current room (no `sig_playerMoved`); on the shipped map that room is in
+   the base set anyway. The section 3.3 hint is drawn only when the visible set is empty, that is
+   for a map without base map rooms (not "whenever disconnected": the base map is always shown).
+   The edit-infomarks action is disabled in Explore (`syncEditAccess`), so that dialog cannot
+   open.
    Not checked: a connected session, secrets and their infomarks, the greyed creation tools, the
    leave-Explore confirmation, no modified star, no tooltip over fogged cells.
 2. **Text leaks: done.** `onAddExit` goes through `getOtherRoom`; `_room goto` is refused in

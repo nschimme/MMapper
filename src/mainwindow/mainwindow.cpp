@@ -703,9 +703,21 @@ void MainWindow::wireConnections()
         m_explorerVisibility->onDisconnected();
     });
 
-    connect(m_explorerVisibility, &ExplorerVisibilityService::sig_changed, this, [this]() {
-        syncCanvasFog();
-    });
+    connect(m_explorerVisibility,
+            &ExplorerVisibilityService::sig_changed,
+            this,
+            [this, descriptionShown = true]() mutable {
+                syncCanvasFog();
+                // The description panel follows what the room is allowed to show: refresh it
+                // when that changes (the base visibility arrives after the map loads).
+                const auto room = m_mapData->getCurrentRoom();
+                const bool shown = !room
+                                   || m_mapData->getExplorerRestriction().showsRoom(room.getId());
+                if (shown != descriptionShown) {
+                    descriptionShown = shown;
+                    updateDescriptionRoom(room);
+                }
+            });
     // The visibility service is fed plain values; it knows nothing about MapData or GMCP.
     connect(m_knownRooms, &KnownRoomsTracker::sig_changed, this, [this]() { pushExplorerData(); });
     connect(m_knownRooms, &KnownRoomsTracker::sig_exitsChanged, this, [this]() {

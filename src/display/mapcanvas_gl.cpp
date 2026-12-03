@@ -875,6 +875,12 @@ void MapCanvas::paintMap()
     // TODO: add a GUI indicator for pending update?
     renderMapBatches();
 
+    // Explore mode with nothing visible: the base map is always shown, so this map holds none of
+    // it (or it is still being computed). Say so instead of leaving a blank.
+    if (m_explorerVisible && m_explorerVisible->empty()) {
+        getGLFont().renderTextCentered("No base map rooms here. Connect to explore.");
+    }
+
     if (pending) {
         if (m_batches.pendingUpdateFlashState.tick()) {
             const QString msg = "CAUTION: Async map update pending!";

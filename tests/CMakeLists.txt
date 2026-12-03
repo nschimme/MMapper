@@ -61,6 +61,7 @@ add_library(mm_test STATIC
     ../src/observer/KnownRoomsStore.h
     ../src/observer/KnownRooms.cpp
     ../src/observer/KnownRooms.h
+    ../src/observer/DoorTracker.cpp
     ../src/observer/KnownRoomsTracker.cpp
     ../src/observer/KnownRoomsTracker.h
     ../src/observer/gameobserver.cpp

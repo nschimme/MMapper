@@ -41,6 +41,8 @@ private Q_SLOTS:
     static void explorerServiceCoalescingTest();
     static void explorerServicePlacedRoomsTest();
     static void explorerServiceStaleResultTest();
+    static void doorTrackerTest();
+    static void doorTrackerExpiryTest();
     static void knownRoomsCacheRestartTest();
     static void knownRoomsCacheLiveTest();
     static void knownRoomsCacheInterruptedTest();

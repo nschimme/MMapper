@@ -10,6 +10,7 @@
 #include "../src/map/ChangeTypes.h"
 #include "../src/map/parseevent.h"
 #include "../src/observer/DiscoveredExitsStore.h"
+#include "../src/observer/DoorTracker.h"
 #include "../src/observer/ExplorerVisibilityService.h"
 #include "../src/observer/KnownRooms.h"
 #include "../src/observer/KnownRoomsStore.h"
@@ -1280,6 +1281,96 @@ void TestProxy::explorerServiceStaleResultTest()
     QVERIFY(!leaked);
     QVERIFY(!service.getView().shows(a));
     QVERIFY(service.getView().isHidden(a));
+}
+
+namespace {
+GmcpMessage roomInfo(const int id, const char *const exits)
+{
+    return GmcpMessage::fromRawBytes(
+        QString("Room.Info {\"id\":%1,\"exits\":%2}").arg(id).arg(exits).toUtf8());
+}
+} // namespace
+
+void TestProxy::doorTrackerTest()
+{
+    auto now = DoorTracker::Clock::time_point{};
+    DoorTracker tracker{[&now]() { return now; }};
+    const ServerRoomId r{5};
+    const auto east = ExitDirEnum::EAST;
+
+    // First sight of a door snaps, whatever its state. A plain exit is not a door.
+    auto changes = tracker.receive(
+        roomInfo(5, R"({"e":{"id":6,"name":"gate","flags":["closed"]},"n":{"id":7}})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::CLOSED, false}));
+    QCOMPARE(tracker.get(r, east).value(), DoorObservationEnum::CLOSED);
+    QVERIFY(!tracker.get(r, ExitDirEnum::NORTH).has_value());
+
+    // The same state again changes nothing.
+    changes = tracker.receive(roomInfo(5, R"({"e":{"id":6,"name":"gate","flags":["closed"]}})"));
+    QVERIFY(changes.empty());
+
+    // A live change in the room we are standing in animates; no flag at all means open.
+    now += std::chrono::minutes(1);
+    changes = tracker.receive(roomInfo(5, R"({"e":{"id":6,"name":"gate"}})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::OPEN, true}));
+    changes = tracker.receive(roomInfo(5, R"({"e":{"id":6,"name":"gate","flags":["broken"]}})"));
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::BROKEN, true}));
+
+    // Leaving and coming back: what changed meanwhile is learned on entry, so it snaps.
+    QVERIFY(tracker.receive(roomInfo(9, R"({"w":{"id":5,"name":"gate","flags":["closed"]}})")).size()
+            == 1);
+    changes = tracker.receive(roomInfo(5, R"({"e":{"id":6,"name":"gate","flags":["closed"]}})"));
+    QCOMPARE(changes.size(), size_t{1});
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::CLOSED, false}));
+
+    // Not a Room.Info, or malformed: ignored.
+    QVERIFY(tracker.receive(GmcpMessage::fromRawBytes("Room.Known.Add 42")).empty());
+    QVERIFY(tracker.receive(GmcpMessage::fromRawBytes(R"(Room.Info {"id":0,"exits":{}})")).empty());
+    QVERIFY(tracker.receive(GmcpMessage::fromRawBytes("Room.Info null")).empty());
+}
+
+void TestProxy::doorTrackerExpiryTest()
+{
+    auto now = DoorTracker::Clock::time_point{};
+    DoorTracker tracker{[&now]() { return now; }};
+    const ServerRoomId r{5};
+    const auto east = ExitDirEnum::EAST;
+    const char *const closed = R"({"e":{"id":6,"name":"gate","flags":["closed"]}})";
+    const char *const open = R"({"e":{"id":6,"name":"gate"}})";
+
+    QVERIFY(tracker.receive(roomInfo(5, closed)).size() == 1);
+    // Just under 60 minutes: still known. At 60: gone.
+    now += DoorTracker::DOOR_TTL - std::chrono::seconds(1);
+    QVERIFY(tracker.get(r, east).has_value());
+    QVERIFY(tracker.expire().empty());
+    now += std::chrono::seconds(1);
+    QVERIFY(!tracker.get(r, east).has_value());
+    const auto expired = tracker.expire();
+    QCOMPARE(expired.size(), size_t{1});
+    QVERIFY(expired[0] == (DoorChange{r, east, std::nullopt, false}));
+    QCOMPARE(tracker.size(), size_t{0});
+
+    // Seen again after the reset, still standing in the room: the old state is stale, so snap.
+    auto changes = tracker.receive(roomInfo(5, open));
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::OPEN, false}));
+
+    // A stale entry that expire() has not collected yet also snaps instead of animating.
+    now += DoorTracker::DOOR_TTL;
+    changes = tracker.receive(roomInfo(5, closed));
+    QVERIFY(changes[0] == (DoorChange{r, east, DoorObservationEnum::CLOSED, false}));
+
+    // Observing again refreshes the clock.
+    now += DoorTracker::DOOR_TTL - std::chrono::minutes(1);
+    QVERIFY(tracker.receive(roomInfo(5, closed)).empty());
+    now += DoorTracker::DOOR_TTL - std::chrono::minutes(1);
+    QVERIFY(tracker.get(r, east).has_value());
+
+    // A reset forgets everything.
+    const auto gone = tracker.reset();
+    QCOMPARE(gone.size(), size_t{1});
+    QVERIFY(!tracker.get(r, east).has_value());
 }
 
 QTEST_MAIN(TestProxy)

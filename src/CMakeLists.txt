@@ -470,6 +470,8 @@ set(mmapper_SRCS
     observer/DiscoveredExitsStore.h
     observer/ExplorerVisibilityService.cpp
     observer/ExplorerVisibilityService.h
+    observer/DoorTracker.cpp
+    observer/DoorTracker.h
     observer/KnownRoomsStore.cpp
     observer/KnownRoomsStore.h
     observer/KnownRooms.cpp

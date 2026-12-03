@@ -574,6 +574,9 @@ void MainWindow::wireConnections()
 
     connect(m_pathMachine, &Mmapper2PathMachine::sig_playerMoved, this, [this](const RoomId &id) {
         if (const auto room = m_mapData->getRoomHandle(id)) {
+            // The player's own room is always shown: tell Explore first, so the panel gate
+            // below lets it through.
+            m_explorerVisibility->setCurrentRoom(id);
             updateDescriptionRoom(room);
             m_audioManager->onAreaChanged(room.getArea());
         }
@@ -2150,6 +2153,12 @@ void MainWindow::slot_newFile()
 
 void MainWindow::updateDescriptionRoom(const RoomHandle &room)
 {
+    // Explore mode: no description for a room that is not shown (for example the map's saved
+    // position before the player has been placed).
+    if (room && !m_mapData->getExplorerRestriction().showsRoom(room.getId())) {
+        deref(m_descriptionWidget).updateRoom(RoomHandle{});
+        return;
+    }
     deref(m_descriptionWidget).updateRoom(room);
 }
 

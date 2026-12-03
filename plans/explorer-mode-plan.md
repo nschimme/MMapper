@@ -392,15 +392,15 @@ selection is set (`slot_setRoomSelection`) and when it is drawn (`paintSelectedR
 room id given to `getOtherRoom` answers "What RoomId?". Read-only enforcement is done.
 
 Remaining work, in order:
-1. **Look at it in the app** (partly done: the app starts in Explore with a real map and no
-   connection, and draws no rooms, which is right for a map without seed rooms; the hint-dot leak
-   it showed is fixed. Still open: the Description Panel shows the loaded position's room text
-   while the room itself is not drawn. Not checked: a connected session, secrets, the shipped
-   map with its seed rooms). Shipped map, Explore, an area
-   behind a known secret: walls, connection lines, door names and infomarks must be absent; no
-   modified star or save prompt; creation tools greyed with the tooltip; clicking or dragging
-   over a hidden room gives no tooltip, highlight or log line. Use an `MMAPPER_PROFILE_PATH`
-   profile (see the profile INI note), or the app connects to live MUME.
+1. **Look at it in the app** (partly done, seen running). Explore starts with the shipped map
+   (no connection): the base map is drawn with its rooms, trails and overlays, as designed. A map
+   without seed rooms (a 2021 map without server IDs) draws nothing and logs the fallback once.
+   Found this way and fixed: the hint dots marked every room, and the Description Panel
+   described a hidden room (`updateDescriptionRoom` is gated). Open: with nothing connected the
+   marker sits on the map's saved position, which Explore does not treat as the current room (no
+   `sig_playerMoved`), so the "Connect to begin exploring" hint of section 3.3 does not exist.
+   Not checked: a connected session, secrets and their infomarks, the greyed creation tools, the
+   leave-Explore confirmation, no modified star, no tooltip over fogged cells.
 2. **Text leaks: done.** `onAddExit` goes through `getOtherRoom`; `_room goto` is refused in
    Explore ("Teleporting is not available in Explore mode."); `_mark list` and mark lookup skip
    marks over hidden rooms (`ExplorerRestriction::showsInfomark`, tested). Left as is, on

@@ -97,8 +97,9 @@ Preferences > Graphics, beside the weather sliders: a preset dropdown **Off / Su
 Severe**. **Off is the default** until the shader draws the levels and someone has looked at
 them on a real map: the undiscovered base map is then fully clear and only secrets are hidden.
 The mask stores the level as the texel of an undiscovered base room (`ExplorerFogMask::
-UNDISCOVERED`; Off writes `SHOWN`), and the room-cell shader fogs every texel below `SHOWN`
-today, so the shader must learn that value before a level other than Off is selectable.
+UNDISCOVERED`; Off writes `SHOWN`). The room-cell shader dims that texel by the level's brightness
+(`uFogDim`) and hides every other value below `SHOWN`. The levels are brightness-only for now:
+no desaturation, parchment tint or softened edge yet, whatever the matrix below says.
 Frontier hints are obsolete (see "Decided" below), so there is no switch for them.
 
 Layer matrix (what an **undiscovered base-map** room shows). The base map is not a secret, so
@@ -119,7 +120,7 @@ and labels that sit over a hidden cell (infomarks are positional, so they need t
 the infomark and font shaders, not a remesh).
 
 **Decided (v2.3):** every layer dims, none is hidden, so the map never contradicts Find Rooms,
-which reports the whole base map. Default level: **Off** until someone has looked at the shader
+which reports the whole base map. Default level: **Off** (still; whether the screenshots on the shipped map count is the user's call) until someone has looked at the shader
 on a real map, **Subtle** afterwards (a public map only needs a light "you have not been here"
 cue). **Frontier hints are obsolete**: with the base map visible and found secrets part of the
 walk, the frontier is nearly always empty. The code stays until Phase 5 is dropped.
@@ -245,8 +246,8 @@ group markers, exports, and **Offline mode's room descriptions and walking** (se
 |---|---|---|
 | 0 | **Landed on this branch.** Unchanged #566 port, then: no default negotiation, `KnownRoomsStore`, fail-closed semantics, `KnownRoomsTracker` (disabled by default). Coordinating with the #566 author is a separate, human step. | none (one parser change, see below) |
 | 1 | **Landed on this branch** (read-only enforcement moved to Phase 2): the tracker (runs while Explore is the mode), `EXPLORE` mode, the visibility policy and effective exit view (`src/map/ExplorerVisibility`), and discovered-exit recording and persistence. The policy has no consumer yet, and its `placedRooms` input is defined but nothing feeds it. | Explore |
-| 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Read-only enforcement is done. Still to do: see the remaining work in section 11 (`_mark` and the infomark dialog, zoom-to-fit, group beacons, the id-taking parser commands). | Explore |
-| 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Not yet visually verified: the shader compiles and links under Mesa and passes glslang for GL 330 and ES 300, but nobody has looked at it on a real map. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Next, in order: infomarks and labels over hidden cells (a separate batch path, still drawn); preset dropdown. Ship Severe (discard) first. Fog MVP: mask builder, shaders, preset dropdown. (The experimental flag was removed early, at the user's request.) | Explore |
+| 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Read-only enforcement is done. Done since: `_mark` and the infomark dialog (unreachable in Explore), the id-taking parser commands, `_room goto` (refused), the description panel and the hint dots. Decided as is: group beacons, scroll extents (section 11). Seen in the app on the shipped map (section 11 step 1). | Explore |
+| 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Seen on the shipped map at Subtle and Severe (desktop GL under Mesa); the shader passed glslang for GL 330 and ES 300 before the dimming was added, and the dimming itself has not been run on ES or WebGL. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Landed: the preset dropdown (Off, Subtle, Medium, Severe; Off by default). Next: dim infomarks, labels and names (other shaders) by the same level. (The experimental flag was removed early, at the user's request.) | Explore |
 | 4 | `DoorTracker` and its GMCP wiring; door animation: door state texture, swing. **A secret exit is a door state**, so finding one needs no remesh (see below). | **all modes** |
 | 5 | Frontier, reveal animation, reduce motion, docs | Explore (reduce motion: all) |
 
@@ -313,10 +314,8 @@ lines and 13 of 49 arrows. Limits: a label's text can extend past its anchor cel
 anchored in an empty cell beside a hidden room is still drawn; marks over the current room are
 drawn only if the room is in the base set. "Export Base Map" still keeps every infomark.
 
-**Gating:** until phase 3 lands, Explore would show the whole map with hidden labels and
-secret exits, and leaving it would warn "This will show the full map." That is incoherent for
-users, so the flag that hid the menu entry and `_mode explore` was removed at the user's request, accepting
-that Explore is incoherent until the fog exists.
+**Gating (history):** the flag that hid the menu entry and `_mode explore` was removed early, at
+the user's request, before the fog existed. The fog now exists, so Explore is coherent.
 
 ## 8. Tests
 
@@ -382,7 +381,7 @@ that Explore is incoherent until the fog exists.
 ## 11. Handoff to the next session
 
 State: branch `claude/affectionate-thompson-b2n9aj`, everything pushed. Phase 0 and Phase 1 are
-landed; Phase 2 has started. The experimental flag has been removed: Explore is always available in the menu, toolbar and `_mode explore`. Until the fog (Phase 3) exists it shows the whole map except undiscovered secret exits.
+landed; Phase 2 has started. Phase 3 has landed except for dimming infomarks, labels and names. Explore is always available in the menu, toolbar and `_mode explore`. It shows the base map, hides what is behind an undiscovered secret, and dims the undiscovered base map by the fog level (Off by default).
 
 Landed since the last handoff (tested, not yet seen in the app): `ExplorerRestriction` keeps
 `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits

@@ -245,7 +245,7 @@ group markers, exports, and **Offline mode's room descriptions and walking** (se
 | 1 | **Landed on this branch** (read-only enforcement moved to Phase 2): the tracker (runs while Explore is the mode), `EXPLORE` mode, the visibility policy and effective exit view (`src/map/ExplorerVisibility`), and discovered-exit recording and persistence. The policy has no consumer yet, and its `placedRooms` input is defined but nothing feeds it. | Explore |
 | 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Read-only enforcement is done. Done since: `_mark` and the infomark dialog (unreachable in Explore), the id-taking parser commands, `_room goto` (refused), the description panel and the hint dots. Decided as is: group beacons, scroll extents (section 11). Seen in the app on the shipped map (section 11 step 1). | Explore |
 | 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Seen on the shipped map at Subtle and Severe (desktop GL under Mesa); the shader passed glslang for GL 330 and ES 300 before the dimming was added, and the dimming itself has not been run on ES or WebGL. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Landed: the preset dropdown (Off, Subtle, Medium, Severe; Off by default). Next: dim infomarks, labels and names (other shaders) by the same level. (The experimental flag was removed early, at the user's request.) | Explore |
-| 4 | **Partly landed** (user decision: in scope for this branch). `DoorTracker` (`src/observer/DoorTracker`, tested with an injectable clock: first sight and re-entry snap, a live change in the room you stand in animates, 60 minute expiry) is fed Room.Info in `MainWindow`; `DoorStateTexture` (R16UI array texture, two bits per direction, one texel patch per change) and the room shader draw a door dimmer when it is open or broken and blend over 250 ms (`animateDoors`, default on), with a shake for a broken one. Doors of the map carry their direction in the quad tag (`FormEnum::PLAIN_DOOR`). It is a fade, not a swing about the hinge. **Not seen working**: the build, the unit tests and the unchanged look of doors with no live state are checked, but a door changing live was never watched (a fake server could not be made to reach the proxy). Still to do: the "Animate doors" checkbox in Preferences, "Reduce motion", secret exits as a door state (no remesh on a find), connection lines and door names reading the state. | **all modes** |
+| 4 | **Landed except the items below** (user decision: in scope for this branch). `DoorTracker` (`src/observer/DoorTracker`, tested with an injectable clock) learns doors from `Room.Info` and from `Room.UpdateExits` (what MUME sends when a door changes while you stand in the room; it has no room id and lists only the changed exits), reports every sighting, and animates only a live change in the room you stand in; first sight, re-entry and a stale gap snap; entries expire after 60 minutes. `resolveDoorCells` (`src/observer/DoorCells`, tested) puts a change on both halves of a two-way door. `DoorStateTexture` (R16UI array texture, two bits per direction, one texel patch per change) and the room shader draw a door dimmer when it is open or broken and blend over 250 ms (`animateDoors`, default on, with a checkbox in Preferences > Graphics > Room Details), with a shake for a broken one. Doors of the map carry their direction in the quad tag (`FormEnum::PLAIN_DOOR`). It is a fade, not a swing about the hinge. Seen working offline in Play mode on a hand-made map (section 11); never against real MUME, in Explore, or with the shake. Still to do: secret exits as a door state (so a find plays the door animation and needs no remesh), connection lines and door names reading the state, and "Reduce motion" (Phase 5). | **all modes** |
 | 5 | Reveal animation, reduce motion, docs (frontier was dropped, see section 2) | Explore (reduce motion: all) |
 
 Phase 4 (including `DoorTracker`) does not depend on Explore and can ship first.
@@ -337,7 +337,8 @@ the user's request, before the fog existed. The fog now exists, so Explore is co
 - **Core.Supports.Set resets the module.** If the player's own MUD client sends
   `Core.Supports.Set`, `MudTelnet::resetGmcpModules()` drops `Room.Known`. The tracker re-adds
   it before each list request, but a set arriving mid-transfer can still interrupt that
-  transfer. Phase 1 should re-request when that happens.
+  transfer. Done: `KnownRoomsTracker::onClientSupportsSet` re-requests, called from the proxy,
+  and skipped until a character is known (clients send their Set at connect, before login).
 - **Behaviour change outside Explore.** The ported `JsonDoc.h` change makes top-level `null`,
   `true`, and `false` parse as scalars for all GMCP, not only `Room.Known`. It is small and the
   suite passes, but it is not strictly neutral.
@@ -376,11 +377,9 @@ the user's request, before the fog existed. The fog now exists, so Explore is co
 
 ## 11. Handoff to the next session
 
-**State.** Branch `claude/affectionate-thompson-b2n9aj`, last commit `b02541133`. The earlier
-commits are pushed; everything since "text leaks" (hint dots, description panel, fog levels,
-frontier removal, door tracker, door fade, both halves of a door, the animate doors checkbox,
-`Room.UpdateExits`, secrets found in place) is local only. There is no PR: ask before pushing or
-opening one. Phases 0 to 2 are done, Phase 3 is done except for dimming infomarks, labels and
+**State.** Branch `claude/affectionate-thompson-b2n9aj`, last commit at the time of writing
+`0ff76a4ae`. `git log @{u}..HEAD` lists exactly the commits that are local only (the remote is
+`nils`). There is no PR: ask before pushing or opening one. Phases 0 to 2 are done, Phase 3 is done except for dimming infomarks, labels and
 names, Phase 4 is landed except the items below (section 7), Phase 5 is untouched except that
 frontier was deleted. The full suite passes (`ASAN_OPTIONS=detect_leaks=0
 QT_QPA_PLATFORM=offscreen ctest`; without the first variable fontconfig leaks fail most tests
@@ -405,8 +404,7 @@ without leaving the room.
 
 **Decided by the user:** fog default Subtle; Phase 4 is in scope; frontier hints deleted; "Export
 Base Map" keeps publishing every infomark (do not change it). Group beacons and scroll extents stay
-as they are (section 2). **Open question for the user:** does the per-door "Animate doors" switch
-count as "Reduce motion", or should Phase 5 add one global switch?
+as they are (section 2).
 
 **Never checked against real MUME** (what the user was about to try with the rebuilt binary, a
 restart is needed because an older build was running): opening and closing a door without
@@ -426,11 +424,18 @@ user saw.
    at mesh time (discovering a base-map room does not change the visible set, so the meshes
    would go stale). A vertex over an empty cell or outside the mask must stay at full
    brightness, the opposite of the room shader's rule.
-3. **Phase 5:** reveal animation, "Reduce motion" (see the open question), docs.
-4. **Optional, probably skip:** secret exits as a door state, and connection lines and door names
-   reading the door state in their shaders (section 7). This only makes finding a secret show
-   without the background remesh (about 1 s on the shipped map's size, off the GUI thread); the
-   remesh is correct today. Do it only if the slow reveal is seen on a big map.
+3. **Phase 5:** reveal animation; two settings per section 3.4, a global "Reduce motion" that
+   disables every animation (including door fades) and "Animate discoveries" in the Fog group
+   ("Animate doors" already exists and applies in every mode); docs.
+4. **Open question for the user: secret exits as a door state, and connection lines and door names
+   reading the door state in their shaders (section 7).** It buys the found-secret door animation
+   promised in section 3 ("the door animation plays once"), and a find showing at once, with the
+   connection line and door name, instead of after the background remesh (about 1 s on the shipped
+   map: the 2,822 hidden-exit rewrite is about 160 ms, the visibility recompute about 850 ms, and
+   the mesh pass about 1 s, all off the GUI thread). Skipping it loses the found-secret animation
+   and leaves the slower reveal; the remesh itself is correct today. The previous session's
+   recommendation, which is not a decision: leave it until the slow reveal is actually seen on a
+   big map, but do it if the found-secret animation matters to the user.
 5. Small: label text overhang into a hidden cell; Explore shares Map mode's toolbar icon;
    `exploreModePersistenceTest` should snapshot the whole config; the parchment look of section
    3.4 (the levels are brightness-only); ES 3.0 / WebGL for the shader changes (no glslang here);
@@ -446,9 +451,12 @@ user saw.
 were small). The proxy never gets from TLS to plain text when Qt has SSL (`m_state` in
 `MumeFallbackSocket` only advances when SSL is unsupported; upstream behaviour, the branch does
 not touch `mumesocket.cpp`), so a fake server on the remote port must speak TLS with a
-self-signed certificate (the client only queries the peer). Profile: `Server name=127.0.0.1`,
-remote and local ports other than 4242, `TLS encryption=true`, `File name` the test map,
-`Map%20Mode=0` (Play). The fake server sends `IAC WILL GMCP`, then `IAC SB GMCP Room.Info
+self-signed certificate (the client only queries the peer; `openssl req -x509 -newkey rsa:2048
+-nodes -keyout k.pem -out c.pem -days 2 -subj /CN=127.0.0.1`). Profile: `Server name=127.0.0.1`,
+remote and local ports other than 4242 (the user's own MMapper listens there),
+`TLS encryption=true`, `File name` the test map, `Map%20Mode=0` (Play), and `Game%20Client=2`
+(external) in `[%General]`, otherwise the first-run "Play MUME" client panel squeezes the canvas
+(it made the Subtle versus Medium comparison inconclusive). The fake server sends `IAC WILL GMCP`, then `IAC SB GMCP Room.Info
 {"id":..,"exits":{"e":{"name":"door","flags":["closed"]}}} IAC SE` (flags `["broken"]`, or `[]`
 for open), or `Room.UpdateExits {"e":{"name":"door","flags":[]}}`; a stand-in player client must
 connect to the local port. The map is a hand-made `.mm2xml`: rooms with `server_id`, `<coord>`,
@@ -456,7 +464,9 @@ full direction names (`dir="east"`, not `e`), `<exitflag>DOOR</exitflag>` plus a
 both sides of each door, no `<align>`/`<light>` and the other undefined enum elements (empty ones
 are rejected), non-empty `<contents>` and `<note>`. The shipped map's room 3326800 was never
 located; do not rely on it. Explore needs the base map's seed rooms, so a hand-made map only
-works in Play.
+works in Play. To check doors in Explore, find a real door of the shipped map (a throwaway test
+that loads `build/map/arda` and prints a door exit with its server id near the saved position),
+then send `Room.Info` for that id.
 
 **The user's desktop is `:0` and is live** (no Xvfb). Their own MMapper, with a game session, is
 open there with a "MMapper Beta" title. Never capture the root and never view a window you did not

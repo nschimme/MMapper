@@ -376,14 +376,15 @@ the user's request, before the fog existed. The fog now exists, so Explore is co
 
 ## 11. Handoff to the next session
 
-**State.** Branch `claude/affectionate-thompson-b2n9aj`. The earlier commits are pushed; the
-later ones (text leaks, hint dots, description panel, fog levels, frontier removal, door tracker,
-door fade, both halves of a door, the animate doors checkbox and the repeat-sighting fix) are
-local only. There is no PR: ask before pushing or opening one. Phases 0 to 2
-are done, Phase 3 is done except for dimming infomarks, labels and names, Phase 4 is partly
-landed (section 7), Phase 5 is untouched except that frontier was deleted. The full suite passes
-(`ASAN_OPTIONS=detect_leaks=0 QT_QPA_PLATFORM=offscreen ctest`; without the first variable
-fontconfig leaks fail most tests here).
+**State.** Branch `claude/affectionate-thompson-b2n9aj`, last commit `b02541133`. The earlier
+commits are pushed; everything since "text leaks" (hint dots, description panel, fog levels,
+frontier removal, door tracker, door fade, both halves of a door, the animate doors checkbox,
+`Room.UpdateExits`, secrets found in place) is local only. There is no PR: ask before pushing or
+opening one. Phases 0 to 2 are done, Phase 3 is done except for dimming infomarks, labels and
+names, Phase 4 is landed except the items below (section 7), Phase 5 is untouched except that
+frontier was deleted. The full suite passes (`ASAN_OPTIONS=detect_leaks=0
+QT_QPA_PLATFORM=offscreen ctest`; without the first variable fontconfig leaks fail most tests
+here).
 
 **What Explore does now** (seen running on the shipped map, no connection): it shows the base
 map, hides what is behind an undiscovered secret, and dims the undiscovered base map by the fog
@@ -391,70 +392,78 @@ level (Preferences > Graphics, default Subtle). A map without the base map's see
 nothing and says so. Explore is read-only; text commands, the description panel, hint dots,
 selection, tooltips, Find Rooms, path finding and infomarks all follow the same visibility.
 
-**Decided by the user this session:** fog default Subtle; Phase 4 (door tracker and door
-animation, which changes every mode) is in scope; frontier hints deleted; "Export Base Map"
-keeps publishing every infomark (do not change it). Group beacons and scroll extents stay as
-they are (section 2).
+**What doors do now, in every mode.** `DoorTracker` learns door state from `Room.Info` and from
+`Room.UpdateExits` (no room id, only the changed exits, `false` for a removed one; applied to the
+room of the last `Room.Info`; the enum name was wrongly `Room.Update.Exits`). It reports every
+sighting, because the other half of a door may have been seen since; only a live change in the
+room you stand in animates. `resolveDoorCells` applies a change to both exits of a two-way door
+and lets a fresh state on one side survive the other side expiring. The room shader draws a door
+glyph solid when closed or unknown and faint when open or broken, with a 250 ms fade (not the
+planned swing). "Animate doors" is in Preferences > Graphics > Room Details. The known-rooms
+tracker also reads `hidden` exits from `Room.UpdateExits`, so a secret found in place can show
+without leaving the room.
+
+**Decided by the user:** fog default Subtle; Phase 4 is in scope; frontier hints deleted; "Export
+Base Map" keeps publishing every infomark (do not change it). Group beacons and scroll extents stay
+as they are (section 2). **Open question for the user:** does the per-door "Animate doors" switch
+count as "Reduce motion", or should Phase 5 add one global switch?
+
+**Never checked against real MUME** (what the user was about to try with the rebuilt binary, a
+restart is needed because an older build was running): opening and closing a door without
+leaving the room; finding a secret door without leaving the room; that `Room.UpdateExits` has the
+shape the MUME help page (<https://mume.org/help/gmcp_room>) describes; list chunks arriving; an
+unfound secret not being in `Room.Info` and being listed with `"hidden"` after it is found; in
+Explore a secret drawing as a plain wall until found. Start the next session by asking what the
+user saw.
 
 **Remaining work, in order:**
-1. **Phase 4 door change: seen offline, in Play mode only.** On a hand-made map with a fake MUME
-   server, a `Room.Info` door going closed, open, broken redraws the door glyph: solid dark when
-   closed, faint when open or broken. One mid-transition capture (0.25 s after the send) differed
-   from both end states, which fits the 250 ms fade, but screenshot latency means the fade itself
-   is not proven (a burst of frames would settle it). Still open: Explore mode (including a found
-   secret's door form), the broken-door shake, the 60 minute expiry, and real MUME (item 6).
-   *Rig recipe.* The proxy never gets from TLS to plain text when Qt has SSL (`m_state` in
-   `MumeFallbackSocket` only advances when SSL is unsupported; upstream behaviour, the branch does
-   not touch `mumesocket.cpp`), so the fake server on the remote port must speak TLS with a
-   self-signed certificate (the client only queries the peer). Profile: `Server name=127.0.0.1`,
-   remote and local ports other than 4242, `TLS encryption=true`. The fake server sends
-   `IAC WILL GMCP`, then `IAC SB GMCP Room.Info {"id":..,"exits":{"e":{"name":"door",
-   "flags":["closed"]}}} IAC SE` (flags `["broken"]`, or `[]` for open); a stand-in player client
-   must connect to the local port. Use a hand-made `.mm2xml` (set `File name` and `Map%20Mode=0`):
-   rooms with `server_id`, `<coord>`, full direction names (`dir="east"`, not `e`),
-   `<exitflag>DOOR</exitflag>` plus a `doorname` on both sides of each door, no `<align>`/`<light>`
-   and the other undefined enum elements (empty ones are rejected), non-empty `<contents>` and
-   `<note>`. The shipped map's room 3326800 was never located; do not rely on it. In the canvas
-   plain scroll zooms and Ctrl+scroll changes layer, but `:0` is the user's live desktop (no Xvfb),
-   so `xdotool` input moves their real pointer: ask first. The user's own MMapper (a live game
-   session) is open there too with a "MMapper Beta" title: find the test window only by the test
-   map's file name (`grep -F '"test.mm2xml'`), abort if the id is empty (an empty `-window`
-   captured the whole screen once), and check the image is the test window's size. Never the root.
-2. **Finish Phase 4:** the "Animate doors" checkbox is in Preferences > Graphics, under Room
-   Details (built, never looked at). Left: "Reduce motion", secret exits as a door state (finding
-   one needs no remesh), and connection lines and door names reading the state. Done: both halves
-   of a door follow one state (`resolveDoorCells`, with a unit test, seen on the rig).
-   MUME announces a door changing while you stand in the room with `Room.UpdateExits` (no room
-   id, only the changed exits, `false` for a removed one; the enum name was wrongly
-   `Room.Update.Exits`), not with a new `Room.Info`: `DoorTracker` now reads it for the room of the
-   last `Room.Info`. Seen on the rig; per the MUME help page, not yet against real MUME.
-   The known-rooms tracker reads `Room.UpdateExits` too (`hidden` exits, against the room of the
-   last `Room.Info`), so a secret found in place can show up without leaving the room.
-   `DoorTracker::receive` reports every sighting, not only changes, because the other half may
-   have been seen since (a repeat only differs by never animating). The fade is not the planned
-   swing about the hinge.
-3. **Dim infomarks, labels and room/door names by fog level** (section 3.4). Dim only; hiding
+1. **Residuals of Phase 4, all unverified:** Explore mode (including a found secret's door form),
+   the broken-door shake, the 60 minute expiry, and the fade itself (one capture 0.25 s after the
+   send differed from both end states, which fits the fade but does not prove it; a burst of
+   frames would). The "Animate doors" checkbox has never been seen rendered.
+2. **Dim infomarks, labels and room/door names by fog level** (section 3.4). Dim only; hiding
    stays on the CPU path. Sample the fog mask in the infomark and font shaders instead of dimming
    at mesh time (discovering a base-map room does not change the visible set, so the meshes
    would go stale). A vertex over an empty cell or outside the mask must stay at full
    brightness, the opposite of the room shader's rule.
-4. **Phase 5:** reveal animation, reduce motion, docs.
+3. **Phase 5:** reveal animation, "Reduce motion" (see the open question), docs.
+4. **Optional, probably skip:** secret exits as a door state, and connection lines and door names
+   reading the door state in their shaders (section 7). This only makes finding a secret show
+   without the background remesh (about 1 s on the shipped map's size, off the GUI thread); the
+   remesh is correct today. Do it only if the slow reveal is seen on a big map.
 5. Small: label text overhang into a hidden cell; Explore shares Map mode's toolbar icon;
    `exploreModePersistenceTest` should snapshot the whole config; the parchment look of section
-   3.4 (the levels are brightness-only); ES 3.0 / WebGL for the shader changes (no glslang here).
-   Fog was checked at Off and Severe on the shipped map (the same room is light grey at Off and
-   dark at Severe, so it works); Medium and Subtle looked identical in the slice captured, so
-   those levels are still unchecked; the preferences page is not linked into any test target, so a look needs the real
-   desktop. Done: a client `Core.Supports.Set` now makes the known-room tracker ask again
-   (`onClientSupportsSet`, called from the proxy and skipped until a character is known, because
-   clients send their Set at connect, before login; the tracker side is tested, the one-line call
-   in `proxy.cpp` is not).
-6. **Needs the user:** the live check against real MUME (a door changing state in a real session, including opening and closing it without leaving the room, and finding a secret door without leaving the room; list chunks arrive; an unfound secret
-   door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
-   draws as a plain wall until found), and the checks that need a connection: secrets and their
-   infomarks. Desktop checklist: creation tools greyed with "Switch to Map mode to edit";
+   3.4 (the levels are brightness-only); ES 3.0 / WebGL for the shader changes (no glslang here);
+   Medium and Subtle fog looked identical in the slice captured (Off versus Severe differ
+   clearly, so fog works); the preferences page is not linked into any test target; the
+   one-line call that re-requests known rooms after a client `Core.Supports.Set` in `proxy.cpp`
+   has no test (the tracker side does, and skips it until a character is known).
+6. **Needs the user (desktop):** creation tools greyed with "Switch to Map mode to edit";
    switching to Map mode asks "This will show the full map."; hovering a fogged cell shows no
    tooltip; no modified star after a path-machine ID backfill.
+
+**Offline rig for door changes** (the files lived in a scratchpad that a reboot can wipe; they
+were small). The proxy never gets from TLS to plain text when Qt has SSL (`m_state` in
+`MumeFallbackSocket` only advances when SSL is unsupported; upstream behaviour, the branch does
+not touch `mumesocket.cpp`), so a fake server on the remote port must speak TLS with a
+self-signed certificate (the client only queries the peer). Profile: `Server name=127.0.0.1`,
+remote and local ports other than 4242, `TLS encryption=true`, `File name` the test map,
+`Map%20Mode=0` (Play). The fake server sends `IAC WILL GMCP`, then `IAC SB GMCP Room.Info
+{"id":..,"exits":{"e":{"name":"door","flags":["closed"]}}} IAC SE` (flags `["broken"]`, or `[]`
+for open), or `Room.UpdateExits {"e":{"name":"door","flags":[]}}`; a stand-in player client must
+connect to the local port. The map is a hand-made `.mm2xml`: rooms with `server_id`, `<coord>`,
+full direction names (`dir="east"`, not `e`), `<exitflag>DOOR</exitflag>` plus a `doorname` on
+both sides of each door, no `<align>`/`<light>` and the other undefined enum elements (empty ones
+are rejected), non-empty `<contents>` and `<note>`. The shipped map's room 3326800 was never
+located; do not rely on it. Explore needs the base map's seed rooms, so a hand-made map only
+works in Play.
+
+**The user's desktop is `:0` and is live** (no Xvfb). Their own MMapper, with a game session, is
+open there with a "MMapper Beta" title. Never capture the root and never view a window you did not
+launch. Find the test window only by the test map's file name (`grep -F '"test.mm2xml'`), abort
+if the id is empty (an empty `-window` once captured the whole screen), and check the image has the
+test window's size. `xdotool` input moves their real pointer: ask first (plain scroll zooms,
+Ctrl+scroll changes layer). Delete captures when done.
 
 **Process:** build and test on Linux (CI is the real gate), run the whole suite, break each new
 guard once to prove its test, format with `clang-format-18 -i --style=file` on changed files,

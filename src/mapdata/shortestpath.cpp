@@ -146,9 +146,9 @@ void MapData::shortestPathSearch(ProgressCounter &pc,
             continue;
         }
         visited.insert(room_id);
-        // Only the origin (the player's own room) is exempt: every other node was entered
-        // through allowsStep() below.
-        if (f.filter(thisr.getRaw()) && (spindex == 0 || restriction.showsRoom(room_id))) {
+        // Every node but the origin (the player's own room) was entered through allowsStep()
+        // below, so a hit is always a shown room.
+        if (f.filter(thisr.getRaw())) {
             recipient.receiveShortestPath(sp_nodes, spindex);
             if (--max_hits == 0) {
                 return;

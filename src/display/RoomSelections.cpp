@@ -172,7 +172,16 @@ void MapCanvas::paintSelectedRooms()
 
     RoomSelFakeGL gl;
 
+    // Explore mode: a selection made earlier (in Map mode, or before the visible set changed)
+    // must not mark a hidden room, nor point at it from off screen.
+    const auto currentRoom = m_data.getCurrentRoom();
+    const std::optional<RoomId> currentId = currentRoom.exists()
+                                                ? std::optional<RoomId>{currentRoom.getId()}
+                                                : std::nullopt;
     for (const RoomId id : deref(m_roomSelection)) {
+        if (!exploreRoomInfoShown(m_explorerVisible.get(), id, currentId)) {
+            continue;
+        }
         if (const auto room = m_data.findRoomHandle(id)) {
             gl.resetMatrix();
             paintSelectedRoom(gl, room.getRaw());

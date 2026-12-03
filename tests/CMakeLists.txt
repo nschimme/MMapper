@@ -294,6 +294,33 @@ set_target_properties(
 )
 add_test(NAME TestMap COMMAND TestMap)
 
+# Explore-mode shortest path search (compiles the two sources it needs from the main target)
+set(TestShortestPath_SRCS
+        TestShortestPath.cpp
+        ../src/mapdata/shortestpath.cpp
+        ../src/mapdata/roomfilter.cpp
+        ../src/parser/Abbrev.cpp
+)
+add_executable(TestShortestPath ${TestShortestPath_SRCS})
+add_dependencies(TestShortestPath mm_test mm_global mm_map)
+target_link_libraries(TestShortestPath
+        mm_map
+        mm_test
+        mm_global
+        Qt6::Gui
+        Qt6::Network
+        Qt6::Test
+        Qt6::Widgets
+        coverage_config)
+set_target_properties(
+        TestShortestPath PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        COMPILE_FLAGS "${WARNING_FLAGS}"
+)
+add_test(NAME TestShortestPath COMMAND TestShortestPath)
+
 # Adventure
 set(adventure_SRCS
         ../src/adventure/AdventureLogModel.cpp

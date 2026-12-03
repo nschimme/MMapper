@@ -1036,9 +1036,14 @@ void AbstractParser::doMapCommand(StringView input)
             assert(gotoString == "goto");
         }
 
+        auto &mapData = m_mapData;
+        if (mapData.getExplorerRestriction().isActive()) {
+            os << "Teleporting is not available in Explore mode.\n";
+            return;
+        }
+
         const RoomId id = getOtherRoom(v[1].getInt());
 
-        auto &mapData = m_mapData;
         const auto other = mapData.findRoomHandle(id);
         if (!other) {
             os << "To what RoomId?\n";

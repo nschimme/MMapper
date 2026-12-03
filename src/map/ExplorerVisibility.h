@@ -163,6 +163,12 @@ struct NODISCARD ExplorerRestriction final
     NODISCARD bool isActive() const { return view.isActive(); }
     // True for every room when not exploring.
     NODISCARD bool showsRoom(const RoomId id) const { return view.shows(id); }
+    // Whether an infomark may be listed or looked up: not when it covers a room that is not
+    // shown (the same rule as drawing it, see exploreInfomarkShown()). True when inactive.
+    NODISCARD bool showsInfomark(const Map &map,
+                                 Coordinate pos1,
+                                 Coordinate pos2,
+                                 bool isText) const;
     // Whether a route may leave `from` through `dir` into `to`: the room it enters is shown and
     // the exit is not an undiscovered secret, so no route reveals a hidden room or exit. The
     // room it leaves was entered the same way (or is the player's own).

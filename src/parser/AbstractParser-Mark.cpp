@@ -127,7 +127,7 @@ void AbstractParser::parseMark(StringView input)
     };
 
     auto listMark = Accept(
-        [getPositionCoordinate, getInfomarkSelection](User &user, const Pair * /*args*/) {
+        [this, getPositionCoordinate, getInfomarkSelection](User &user, const Pair * /*args*/) {
             AnsiOstream &aos = user.getOstream();
 
             auto printCoordinate = [&aos](const Coordinate c) {
@@ -144,7 +144,17 @@ void AbstractParser::parseMark(StringView input)
 
             int count = 0;
             std::shared_ptr<InfomarkSelection> is = getInfomarkSelection(c);
-            is->for_each([&aos, &count, &printCoordinate](const InfomarkHandle &mark) {
+            const auto restriction = m_mapData.getExplorerRestriction();
+            const auto &map = m_mapData.getCurrentMap();
+            is->for_each([&aos, &count, &printCoordinate, &restriction, &map](
+                             const InfomarkHandle &mark) {
+                // Explore mode: a mark over a hidden room is not listed.
+                if (!restriction.showsInfomark(map,
+                                               mark.getPosition1(),
+                                               mark.getPosition2(),
+                                               mark.getType() == InfomarkTypeEnum::TEXT)) {
+                    return;
+                }
                 count += 1;
                 aos << "Mark type: " << getTypeName(mark.getType()) << "\n";
                 aos << "  id: ";
@@ -182,7 +192,12 @@ void AbstractParser::parseMark(StringView input)
         auto id = static_cast<InfomarkId>(static_cast<uint32_t>(n));
         const auto &map = m_mapData.getCurrentMap();
         auto mark = map.getInfomarkDb().find(id);
-        if (!mark.exists()) {
+        if (!mark.exists()
+            || !m_mapData.getExplorerRestriction().showsInfomark(map,
+                                                                 mark.getPosition1(),
+                                                                 mark.getPosition2(),
+                                                                 mark.getType()
+                                                                     == InfomarkTypeEnum::TEXT)) {
             throw std::runtime_error("invalid mark");
         }
         return id;

@@ -864,25 +864,13 @@ private:
         auto &os = user.getOstream();
 
         const auto dir = v[0].getDirection();
-        const int otherRoomId = v[1].getInt();
-        if (otherRoomId < 0) {
-            os << "RoomId cannot be negative.\n";
-            return;
-        }
-        const auto otherExt = ExternalRoomId{static_cast<uint32_t>(otherRoomId)};
+        // A hidden room answers like a missing one in Explore mode.
+        const auto otherId = m_self.getOtherRoom(v[1].getInt());
 
-        auto &mapData = getMap();
-        auto other = mapData.findRoomHandle(otherExt);
-        if (!other) {
-            os << "To what RoomId?\n";
-            return;
-        }
-
-        assert(otherExt == other.getIdExternal());
         m_self.applySingleChange(Change{exit_change_types::ModifyExitConnection{ChangeTypeEnum::Add,
                                                                                 roomId,
                                                                                 dir,
-                                                                                other.getId(),
+                                                                                otherId,
                                                                                 ways}});
 
         send_ok(os);

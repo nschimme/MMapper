@@ -396,16 +396,13 @@ Remaining work, in order:
    modified star or save prompt; creation tools greyed with the tooltip; clicking or dragging
    over a hidden room gives no tooltip, highlight or log line. Use an `MMAPPER_PROFILE_PATH`
    profile (see the profile INI note), or the app connects to live MUME.
-2. **Remaining text leaks.**
-   - `AbstractParser-Room.cpp` `onAddExit` (~873) and the other `findRoomHandle(otherExt)` sites
-     (~918): route them through `getOtherRoom`, so a hidden id and a missing id answer alike.
-   - `_room goto` teleports into shown rooms while the UI force-room action is disabled in
-     Explore. **Decision needed: refuse it in Explore too?**
-   - `_mark` parser commands (`AbstractParser-Mark.cpp`) and `infomarkseditdlg`: list and show
-     only marks that pass `exploreInfomarkShown()`.
-   - Zoom-to-fit and scroll extents: they must not grow to cover hidden rooms.
-   - Group beacons (`groupwidget.cpp:363` centres on a member's room; `Characters.cpp`): draw a
-     bare marker for a hidden room, per section 2.
+2. **Text leaks: done.** `onAddExit` goes through `getOtherRoom`; `_room goto` is refused in
+   Explore ("Teleporting is not available in Explore mode."); `_mark list` and mark lookup skip
+   marks over hidden rooms (`ExplorerRestriction::showsInfomark`, tested). Left as is, on
+   purpose: group beacons already draw as a bare marker over a hidden room (section 2), so
+   "Center" on a member is consistent with that; the scroll extents are the map bounds, which the
+   public base map dominates (there is no zoom-to-fit). The infomarks edit dialog was not
+   checked.
 3. **Fog dropdown, two steps.** (a) Teach the room shader `ExplorerFogMask::UNDISCOVERED` (dim
    by level; patch the player's cell to `SHOWN`, section 3.4) and check it on a real map.
    (b) Then the Preferences > Graphics dropdown, Off by default. Until (a), only Off is valid.

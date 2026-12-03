@@ -863,6 +863,16 @@ void testRoomInfoAndRestriction()
     TEST_ASSERT(fresh.showsRoom(a));
     TEST_ASSERT(!fresh.showsRoom(b));
     TEST_ASSERT(!fresh.allowsStep(f.map, ra, ExitDirEnum::WEST, c));
+
+    // Infomarks: listing and lookup follow the drawing rule. c's cell is x = -1.
+    const Coordinate overA{50, 50, 0};
+    const Coordinate overC{-50, 50, 0};
+    TEST_ASSERT(off.showsInfomark(f.map, overC, overC, true));
+    r = make({10, 11}, {});
+    TEST_ASSERT(r.showsInfomark(f.map, overA, overA, true));
+    TEST_ASSERT(!r.showsInfomark(f.map, overC, overC, true));
+    TEST_ASSERT(!r.showsInfomark(f.map, overA, overC, false));
+    TEST_ASSERT(!fresh.showsInfomark(f.map, overC, overC, true));
 }
 } // namespace
 

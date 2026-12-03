@@ -212,6 +212,24 @@ bool exploreRoomInfoShown(const RoomIdSet *const visible,
     return current == room || exploreRoomShown(visible, room);
 }
 
+bool ExplorerRestriction::showsInfomark(const Map &map,
+                                        const Coordinate pos1,
+                                        const Coordinate pos2,
+                                        const bool isText) const
+{
+    if (!isActive()) {
+        return true;
+    }
+    const auto cells = infomarkCells(pos1, pos2, isText);
+    if (!cells) {
+        return false; // too long to check
+    }
+    return std::all_of(cells->begin(), cells->end(), [&](const Coordinate &c) {
+        const RoomHandle room = map.findRoomHandle(c);
+        return !room.exists() || showsRoom(room.getId());
+    });
+}
+
 bool ExplorerRestriction::allowsStep(const Map &map,
                                      const RoomHandle &from,
                                      const ExitDirEnum dir,

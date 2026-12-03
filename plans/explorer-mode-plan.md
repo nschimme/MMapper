@@ -376,77 +376,83 @@ the user's request, before the fog existed. The fog now exists, so Explore is co
 
 ## 11. Handoff to the next session
 
-State: branch `claude/affectionate-thompson-b2n9aj`, everything pushed. Phase 0 and Phase 1 are
-landed; Phase 2 has started. Phase 3 has landed except for dimming infomarks, labels and names. Explore is always available in the menu, toolbar and `_mode explore`. It shows the base map, hides what is behind an undiscovered secret, and dims the undiscovered base map by the fog level (Off by default).
+**State.** Branch `claude/affectionate-thompson-b2n9aj`. The earlier commits are pushed; the
+later ones (text leaks, hint dots, description panel, fog levels, frontier removal, door tracker
+and door fade) are local only. There is no PR: ask before pushing or opening one. Phases 0 to 2
+are done, Phase 3 is done except for dimming infomarks, labels and names, Phase 4 is partly
+landed (section 7), Phase 5 is untouched except that frontier was deleted. The full suite passes
+(`ASAN_OPTIONS=detect_leaks=0 QT_QPA_PLATFORM=offscreen ctest`; without the first variable
+fontconfig leaks fail most tests here).
 
-Landed since the last handoff (tested, not yet seen in the app): `ExplorerRestriction` keeps
-`_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits
-(`MapData::shortestPathSearch` takes it; `tests/TestShortestPath.cpp` covers the step guard and
-the secret-exit rule); the click tooltip and room selection skip hidden rooms, both when a
-selection is set (`slot_setRoomSelection`) and when it is drawn (`paintSelectedRooms`); a hidden
-room id given to `getOtherRoom` answers "What RoomId?". Read-only enforcement is done.
+**What Explore does now** (seen running on the shipped map, no connection): it shows the base
+map, hides what is behind an undiscovered secret, and dims the undiscovered base map by the fog
+level (Preferences > Graphics, default Subtle). A map without the base map's seed rooms draws
+nothing and says so. Explore is read-only; text commands, the description panel, hint dots,
+selection, tooltips, Find Rooms, path finding and infomarks all follow the same visibility.
 
-Remaining work, in order:
-1. **Look at it in the app** (partly done, seen running). Explore starts with the shipped map
-   (no connection): the base map is drawn with its rooms, trails and overlays, as designed. A map
-   without seed rooms (a 2021 map without server IDs) draws nothing and logs the fallback once.
-   Found this way and fixed: the hint dots marked every room, and the Description Panel
-   described a hidden room (`updateDescriptionRoom` is gated, and refreshed when the base
-   visibility arrives). Disconnected, the marker sits on the map's saved position, which Explore
-   does not treat as the current room (no `sig_playerMoved`); on the shipped map that room is in
-   the base set anyway. The section 3.3 hint is drawn only when the visible set is empty, that is
-   for a map without base map rooms (not "whenever disconnected": the base map is always shown).
-   The edit-infomarks action is disabled in Explore (`syncEditAccess`), so that dialog cannot
-   open.
-   Not checked: a connected session, secrets and their infomarks, the greyed creation tools, the
-   leave-Explore confirmation, no modified star, no tooltip over fogged cells.
-2. **Text leaks: done.** `onAddExit` goes through `getOtherRoom`; `_room goto` is refused in
-   Explore ("Teleporting is not available in Explore mode."); `_mark list` and mark lookup skip
-   marks over hidden rooms (`ExplorerRestriction::showsInfomark`, tested). Left as is, on
-   purpose: group beacons already draw as a bare marker over a hidden room (section 2), so
-   "Center" on a member is consistent with that; the scroll extents are the map bounds, which the
-   public base map dominates (there is no zoom-to-fit). The infomarks edit dialog was not
-   checked.
-3. **Fog levels: done, seen on the shipped map.** The room shader dims a cell whose texel is
-   `ExplorerFogMask::UNDISCOVERED` by `uFogDim` (Subtle 0.75, Medium 0.55, Severe 0.35); the
-   mask writes that texel when the level is not Off (`ExplorerVisibilityService::setFogLevel`; only
-   Off versus not Off recomputes); the player's cell goes to `SHOWN` on leaving
-   (`ExplorerFogMask::texelAfterLeaving`, tested); Preferences > Graphics has the dropdown
-   (config `explore.fogLevel`, default Off). Looked at Subtle and Severe on arda: dimmed and
-   readable. Not checked: ES 3.0 / WebGL (no glslang here; only desktop GL compiled), Medium, the
-   preferences page itself, the parchment look of section 3.4, and the dimming of infomarks, labels
-   and door names (they use other shaders and are not dimmed yet; section 3.4's matrix wants them
-   dimmed).
-4. **Known infomark gaps.** A label's text can overhang into a hidden cell, and "Export Base
-   Map" keeps every infomark.
-5. Re-request `Room.Known` after a client `Core.Supports.Set` (after the live check).
-6. Non-blocking: Explore shares Map mode's toolbar icon; `exploreModePersistenceTest` restores
-   only some config fields instead of snapshotting the whole config.
+**Decided by the user this session:** fog default Subtle; Phase 4 (door tracker and door
+animation, which changes every mode) is in scope; frontier hints deleted; "Export Base Map"
+keeps publishing every infomark (do not change it). Group beacons and scroll extents stay as
+they are (section 2).
 
-Process: build and test on Linux (CI is the real gate; local macOS runs are a smoke test), run
-the whole suite, break each new guard once to prove its test, format with the Docker
-clang-format 18, and commit with lowercase subjects and no attribution lines. The branch has no
-PR yet: ask before pushing or opening one.
+**Remaining work, in order:**
+1. **Watch a door change live (Phase 4 is unverified).** Nobody has seen a door fade. The unit
+   tests cover `DoorTracker`; the shader, `DoorStateTexture` and the wiring are only known to
+   build, link, and leave doors unchanged when there is no live state. Best: a connected MUME
+   session. Offline alternative: a fake MUME server on the proxy's remote port, with
+   `Server name=127.0.0.1`, `TLS encryption=false`. MMapper tries TLS, then WebSocket, then plain
+   text (`MumeFallbackSocket`), so the fake server must answer only the third connection, then
+   send `IAC SB GMCP Room.Info {...} IAC SE` (`id` 3326800, exit `e` named `door`, flags
+   `closed`/`broken` or none for open: a door of the shipped map next to the saved position).
+   Screenshot only the MMapper window (`xwininfo`, `import -window <id>`); never the root.
+2. **Finish Phase 4:** the "Animate doors" checkbox in Preferences (the setting exists), "Reduce
+   motion", secret exits as a door state (finding one needs no remesh), connection lines and door
+   names reading the state. The fade is not the planned swing about the hinge.
+3. **Dim infomarks, labels and room/door names by fog level** (section 3.4). Dim only; hiding
+   stays on the CPU path. Sample the fog mask in the infomark and font shaders instead of dimming
+   at mesh time (discovering a base-map room does not change the visible set, so the meshes
+   would go stale). A vertex over an empty cell or outside the mask must stay at full
+   brightness, the opposite of the room shader's rule.
+4. **Phase 5:** reveal animation, reduce motion, docs.
+5. Small: re-request `Room.Known` after a client `Core.Supports.Set`; label text overhang into a
+   hidden cell; Explore shares Map mode's toolbar icon; `exploreModePersistenceTest` should
+   snapshot the whole config; the parchment look of section 3.4 (the levels are brightness-only);
+   ES 3.0 / WebGL for the shader changes (no glslang here); Medium and the preferences page were
+   never looked at.
+6. **Needs the user:** the live check against real MUME (list chunks arrive; an unfound secret
+   door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
+   draws as a plain wall until found), and the checks that need a connection: secrets and their
+   infomarks. Desktop checklist: creation tools greyed with "Switch to Map mode to edit";
+   switching to Map mode asks "This will show the full map."; hovering a fogged cell shows no
+   tooltip; no modified star after a path-machine ID backfill.
 
-Still needed from the user: the live check against real MUME (list chunks arrive; an unfound
-secret door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
-draws as a plain wall until found).
+**Process:** build and test on Linux (CI is the real gate), run the whole suite, break each new
+guard once to prove its test, format with `clang-format-18 -i --style=file` on changed files,
+commit with lowercase subjects and **no attribution lines** (also saved as a memory). Do not
+kill processes by name (`pkill -f`, `pgrep -x`): track the PIDs you start, because a pattern can
+match your own shell or the user's real MMapper and Python.
 
-Working notes that cost time before:
-- **Revealing a secret no longer blanks the map.** The canvas keeps the old meshes and remeshes
-  in the background when a change can only show more; any change that could hide a secret still
-  drops the meshes immediately. Measured on the shipped map: rewriting the 2,822 hidden exits
-  takes about 160 ms and the visibility recompute about 850 ms, both off the GUI thread. The
-  mesh generation and the GL upload were not measured; Phase 4 removes them from the path.
+**Testing the app yourself:** profile INI via `MMAPPER_PROFILE_PATH` (keys are percent-encoded;
+the mode lives in `[%General]` as `Map%20Mode` with 0 Play, 1 Map, 2 Offline, 3 Explore; the map
+in `[Auto%20load%20world]` as `File%20name`; the fog level in `[Canvas]` as `explore.fogLevel`).
+The shipped map is `build/map/arda`; copy it to a scratch `.mm2`. Run with
+`QT_QPA_PLATFORM=xcb` so the window can be captured by id. Old test maps (a 2021 map without
+server IDs) only exercise the no-seed-rooms fallback.
+
+**Working notes that cost time before:**
+- Revealing a secret no longer blanks the map: the canvas keeps the old meshes and remeshes in
+  the background when a change can only show more; a change that could hide a secret drops the
+  meshes at once. Rewriting the 2,822 hidden exits takes about 160 ms and the visibility
+  recompute about 850 ms, both off the GUI thread.
 - Build per `AGENTS.md`: Debug, ccache, `-DWITH_MAP=OFF -DWITH_IMAGES=OFF -DWITH_AUDIO=OFF
-  -DWITH_UPDATER=OFF -DWITH_WEBSOCKET=OFF -DWITH_OPENSSL=OFF`. Qt 6.4 and `libimmer-dev` come from
-  apt (the immer download is blocked by the proxy); the environment setup script installs them.
-- Run the full build and the full suite before every push (`QT_QPA_PLATFORM=offscreen ctest`, otherwise every test aborts). When filtering build output, match
-  `error:` (a filter on " error " hides real failures and leaves a stale test binary).
-- A 2D array texture upload with `QOpenGLTexture::setData(x, y, z, w, h, depth, ...)` writes only
-  layer 0, and a one-texel patch lands on layer 0 too (found when Explore showed nothing on a
-  5-layer map). Use the `layer` overloads. `ExplorerFogMask` layers are z levels, so every level
-  but the lowest was hidden.
+  -DWITH_UPDATER=OFF -DWITH_WEBSOCKET=OFF -DWITH_OPENSSL=OFF`. Qt 6.4 and `libimmer-dev` come
+  from apt.
+- When filtering build output, match `error:` (a filter on " error " hides real failures and
+  leaves a stale test binary). A new source needs adding to `src/CMakeLists.txt` and, for tests
+  in `TestProxy`, to `tests/CMakeLists.txt` too.
+- A 2D array texture upload with `QOpenGLTexture::setData(x, y, z, w, h, depth, ...)` writes
+  only layer 0; use the `layer` overloads (`ExplorerFogTexture`, `ExplorerFoundTexture`,
+  `DoorStateTexture` do). An integer array sampler needs `highp` in GLSL ES, and every sampler
+  must point at its own unit even when unused (`uFogMask` 1, `uFoundMask` 2, `uDoorMask` 3).
 - Check tests by deliberately breaking the code and confirming a failure; several first-try
-  passes were vacuous. Settings keys live under a `General` group in the settings file.
-- Format with `clang-format-18 -i --style=file` on changed `.h`/`.cpp` files only.
+  passes were vacuous.

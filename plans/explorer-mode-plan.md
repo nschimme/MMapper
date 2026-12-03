@@ -244,7 +244,7 @@ group markers, exports, and **Offline mode's room descriptions and walking** (se
 |---|---|---|
 | 0 | **Landed on this branch.** Unchanged #566 port, then: no default negotiation, `KnownRoomsStore`, fail-closed semantics, `KnownRoomsTracker` (disabled by default). Coordinating with the #566 author is a separate, human step. | none (one parser change, see below) |
 | 1 | **Landed on this branch** (read-only enforcement moved to Phase 2): the tracker (runs while Explore is the mode), `EXPLORE` mode, the visibility policy and effective exit view (`src/map/ExplorerVisibility`), and discovered-exit recording and persistence. The policy has no consumer yet, and its `placedRooms` input is defined but nothing feeds it. | Explore |
-| 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Still to do: the `_mark` parser commands and the infomark edit dialog (they can still list or show a mark over a hidden room), zoom-to-fit and scroll extents, group beacons on hidden rooms, and read-only enforcement (done, not yet seen in the app). | Explore |
+| 2 | **Started.** Landed: the visibility service and the first consumer, undiscovered secret exits meshed as plain walls (`hideUndiscoveredExits`, applied to the map on the mesh worker thread). Find Rooms now reports only shown rooms, and no route through a hidden room. Infomarks over hidden rooms are no longer drawn (done, not yet seen in the app; see "Infomarks in Explore" below). Also landed (tested, not yet seen in the app): `ExplorerRestriction` (`MapData::getExplorerRestriction()`) keeps `_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits; the click tooltip, room selection (and so its highlight and log preview) skip hidden rooms; a hidden room id in a parser command (`_room goto`, `getOtherRoom`) answers "What RoomId?". Read-only enforcement is done. Still to do: see the remaining work in section 11 (`_mark` and the infomark dialog, zoom-to-fit, group beacons, the id-taking parser commands). | Explore |
 | 3 | **Started.** Landed: the pure mask builder (`src/map/ExplorerFogMask`, tested), and the fog in the room-cell vertex shader (`room/tex/acolor`), which covers terrain, trails, overlays, walls and doors in one place. The service builds the base mask on its worker; `ExplorerFogTexture` uploads it (R8 2D array, nearest, alignment 1, limits checked, fail closed) and patches the player's cell each step. Hinted (frontier) cells are hidden until Phase 5. Not yet visually verified: the shader compiles and links under Mesa and passes glslang for GL 330 and ES 300, but nobody has looked at it on a real map. Landed: connection lines and door names are culled at mesh time (see 'Connection lines' under section 5). Next, in order: infomarks and labels over hidden cells (a separate batch path, still drawn); preset dropdown. Ship Severe (discard) first. Fog MVP: mask builder, shaders, preset dropdown. (The experimental flag was removed early, at the user's request.) | Explore |
 | 4 | `DoorTracker` and its GMCP wiring; door animation: door state texture, swing. **A secret exit is a door state**, so finding one needs no remesh (see below). | **all modes** |
 | 5 | Frontier, reveal animation, reduce motion, docs | Explore (reduce motion: all) |
@@ -383,14 +383,42 @@ that Explore is incoherent until the fog exists.
 State: branch `claude/affectionate-thompson-b2n9aj`, everything pushed. Phase 0 and Phase 1 are
 landed; Phase 2 has started. The experimental flag has been removed: Explore is always available in the menu, toolbar and `_mode explore`. Until the fog (Phase 3) exists it shows the whole map except undiscovered secret exits.
 
-Next slice, in order:
-1. Route consumers through `ExplorerView`. Done: Find Rooms (no unit test, it is dialog code; check by hand). Next: room panel and tooltips, `_dirs`/speedwalk path finding. Room and door names and infomarks are meshed, so they wait for the Phase 3 mask.
-2. Read-only enforcement: done (see sections 3.2 and 10). Not seen in the app yet: check that
-   no modified star or save prompt appears while exploring, and that the creation tools are
-   greyed out with the tooltip.
-3. Re-request `Room.Known` after a client `Core.Supports.Set` (after the live check).
-4. Non-blocking: Explore shares Map mode's toolbar icon; `exploreModePersistenceTest` restores only one
-   config fields instead of snapshotting the whole config.
+Landed since the last handoff (tested, not yet seen in the app): `ExplorerRestriction` keeps
+`_dirs`, `_search` and Find Rooms out of hidden rooms and undiscovered secret exits
+(`MapData::shortestPathSearch` takes it; `tests/TestShortestPath.cpp` covers the step guard and
+the secret-exit rule); the click tooltip and room selection skip hidden rooms, both when a
+selection is set (`slot_setRoomSelection`) and when it is drawn (`paintSelectedRooms`); a hidden
+room id given to `getOtherRoom` answers "What RoomId?". Read-only enforcement is done.
+
+Remaining work, in order:
+1. **Look at it in the app** (user step, blocks nothing but trust). Shipped map, Explore, an area
+   behind a known secret: walls, connection lines, door names and infomarks must be absent; no
+   modified star or save prompt; creation tools greyed with the tooltip; clicking or dragging
+   over a hidden room gives no tooltip, highlight or log line. Use an `MMAPPER_PROFILE_PATH`
+   profile (see the profile INI note), or the app connects to live MUME.
+2. **Remaining text leaks.**
+   - `AbstractParser-Room.cpp` `onAddExit` (~873) and the other `findRoomHandle(otherExt)` sites
+     (~918): route them through `getOtherRoom`, so a hidden id and a missing id answer alike.
+   - `_room goto` teleports into shown rooms while the UI force-room action is disabled in
+     Explore. **Decision needed: refuse it in Explore too?**
+   - `_mark` parser commands (`AbstractParser-Mark.cpp`) and `infomarkseditdlg`: list and show
+     only marks that pass `exploreInfomarkShown()`.
+   - Zoom-to-fit and scroll extents: they must not grow to cover hidden rooms.
+   - Group beacons (`groupwidget.cpp:363` centres on a member's room; `Characters.cpp`): draw a
+     bare marker for a hidden room, per section 2.
+3. **Fog dropdown, two steps.** (a) Teach the room shader `ExplorerFogMask::UNDISCOVERED` (dim
+   by level; patch the player's cell to `SHOWN`, section 3.4) and check it on a real map.
+   (b) Then the Preferences > Graphics dropdown, Off by default. Until (a), only Off is valid.
+4. **Known infomark gaps.** A label's text can overhang into a hidden cell, and "Export Base
+   Map" keeps every infomark.
+5. Re-request `Room.Known` after a client `Core.Supports.Set` (after the live check).
+6. Non-blocking: Explore shares Map mode's toolbar icon; `exploreModePersistenceTest` restores
+   only some config fields instead of snapshotting the whole config.
+
+Process: build and test on Linux (CI is the real gate; local macOS runs are a smoke test), run
+the whole suite, break each new guard once to prove its test, format with the Docker
+clang-format 18, and commit with lowercase subjects and no attribution lines. The branch has no
+PR yet: ask before pushing or opening one.
 
 Still needed from the user: the live check against real MUME (list chunks arrive; an unfound
 secret door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it

@@ -416,8 +416,10 @@ they are (section 2).
    and the other undefined enum elements (empty ones are rejected), non-empty `<contents>` and
    `<note>`. The shipped map's room 3326800 was never located; do not rely on it. In the canvas
    plain scroll zooms and Ctrl+scroll changes layer, but `:0` is the user's live desktop (no Xvfb),
-   so `xdotool` input moves their real pointer: ask first. Screenshot only the MMapper window
-   (`xwininfo`, `import -window <id>`); never the root.
+   so `xdotool` input moves their real pointer: ask first. The user's own MMapper (a live game
+   session) is open there too with a "MMapper Beta" title: find the test window only by the test
+   map's file name (`grep -F '"test.mm2xml'`), abort if the id is empty (an empty `-window`
+   captured the whole screen once), and check the image is the test window's size. Never the root.
 2. **Finish Phase 4:** the "Animate doors" checkbox is in Preferences > Graphics, under Room
    Details (built, never looked at). Left: "Reduce motion", secret exits as a door state (finding
    one needs no remesh), and connection lines and door names reading the state. Done: both halves
@@ -426,6 +428,8 @@ they are (section 2).
    id, only the changed exits, `false` for a removed one; the enum name was wrongly
    `Room.Update.Exits`), not with a new `Room.Info`: `DoorTracker` now reads it for the room of the
    last `Room.Info`. Seen on the rig; per the MUME help page, not yet against real MUME.
+   The known-rooms tracker reads `Room.UpdateExits` too (`hidden` exits, against the room of the
+   last `Room.Info`), so a secret found in place can show up without leaving the room.
    `DoorTracker::receive` reports every sighting, not only changes, because the other half may
    have been seen since (a repeat only differs by never animating). The fade is not the planned
    swing about the hinge.
@@ -438,13 +442,14 @@ they are (section 2).
 5. Small: label text overhang into a hidden cell; Explore shares Map mode's toolbar icon;
    `exploreModePersistenceTest` should snapshot the whole config; the parchment look of section
    3.4 (the levels are brightness-only); ES 3.0 / WebGL for the shader changes (no glslang here).
-   Looked at without result: Medium fog on the shipped map looked identical to Subtle in the
-   saved-position view (the first-run client panel also squeezed the canvas), so Medium is still
-   unchecked; the preferences page is not linked into any test target, so a look needs the real
+   Fog was checked at Off and Severe on the shipped map (the same room is light grey at Off and
+   dark at Severe, so it works); Medium and Subtle looked identical in the slice captured, so
+   those levels are still unchecked; the preferences page is not linked into any test target, so a look needs the real
    desktop. Done: a client `Core.Supports.Set` now makes the known-room tracker ask again
-   (`onClientSupportsSet`, called from the proxy; the tracker side is tested, the one-line call in
-   `proxy.cpp` is not).
-6. **Needs the user:** the live check against real MUME (a door changing state in a real session, including opening and closing it without leaving the room; list chunks arrive; an unfound secret
+   (`onClientSupportsSet`, called from the proxy and skipped until a character is known, because
+   clients send their Set at connect, before login; the tracker side is tested, the one-line call
+   in `proxy.cpp` is not).
+6. **Needs the user:** the live check against real MUME (a door changing state in a real session, including opening and closing it without leaving the room, and finding a secret door without leaving the room; list chunks arrive; an unfound secret
    door is not in `Room.Info`; after finding it, it is listed with `"hidden"`; in Explore it
    draws as a plain wall until found), and the checks that need a connection: secrets and their
    infomarks. Desktop checklist: creation tools greyed with "Switch to Map mode to edit";

@@ -48,6 +48,8 @@ private:
     uint64_t m_exitsRevision = 0;
     std::unique_ptr<DiscoveredExitsStore> m_exitStore;
     QString m_exitCharacter;
+    // The room of the last Room.Info, which a Room.UpdateExits (it names no room) is about.
+    std::optional<ServerRoomId> m_lastRoom;
 
     void configureFromConnection();
     void afterChange(uint64_t previousRevision, bool request);
@@ -70,7 +72,7 @@ public:
     void onConnected();
     void onDisconnected();
     // The player's own client sent Core.Supports.Set: MUME may drop Room.Known and a list in
-    // transfer, so ask again (a no-op while the tracker is disabled).
+    // transfer, so ask again (a no-op while the tracker is disabled or no character is known).
     void onClientSupportsSet();
 
 public slots:

@@ -91,9 +91,6 @@ void KnownRoomsTracker::followCharacter()
 
 void KnownRoomsTracker::recordHiddenExits(const GmcpMessage &msg)
 {
-    if (!m_enabled || !m_exitStore || m_exitCharacter.isEmpty()) {
-        return;
-    }
     const auto &doc = msg.getJsonDocument();
     const auto obj = doc ? doc->getObject() : std::nullopt;
     if (!obj) {
@@ -101,12 +98,25 @@ void KnownRoomsTracker::recordHiddenExits(const GmcpMessage &msg)
     }
     // Same fields as MumeXmlParser::parseGmcpRoomInfo: "id", and per-direction "exits"
     // entries whose "flags" may contain "hidden" once the server shows the exit to the player.
-    const auto id = obj->getInt("id");
-    const auto exits = obj->getObject("exits");
-    if (!id || *id < 1 || !exits) {
+    // Room.UpdateExits has the exits as its whole body and no id: it is about the room of the
+    // last Room.Info (a secret found while standing in the room may arrive that way).
+    std::optional<ServerRoomId> roomId;
+    std::optional<JsonObj> exits;
+    if (msg.isRoomUpdateExits()) {
+        roomId = m_lastRoom;
+        exits = obj;
+    } else {
+        const auto id = obj->getInt("id");
+        exits = obj->getObject("exits");
+        if (id && *id >= 1) {
+            roomId = ServerRoomId{static_cast<uint32_t>(*id)};
+        }
+        m_lastRoom = roomId;
+    }
+    if (!m_enabled || !m_exitStore || m_exitCharacter.isEmpty() || !roomId || !exits) {
         return;
     }
-    const ServerRoomId room{static_cast<uint32_t>(*id)};
+    const ServerRoomId room = *roomId;
     bool added = false;
     for (const ExitDirEnum dir : ALL_EXITS_NESWUD) {
         const char key[2] = {lowercaseDirection(dir)[0], '\0'};
@@ -145,6 +155,7 @@ void KnownRoomsTracker::onConnected()
 {
     const auto revision = getSnapshot().revision;
     m_known.reset();
+    m_lastRoom.reset();
     followCharacter();
     if (m_enabled) {
         configureFromConnection();
@@ -156,6 +167,7 @@ void KnownRoomsTracker::onDisconnected()
 {
     const auto revision = getSnapshot().revision;
     m_known.reset();
+    m_lastRoom.reset();
     if (m_exitStore) {
         m_exitStore->flush();
     }
@@ -165,7 +177,9 @@ void KnownRoomsTracker::onDisconnected()
 
 void KnownRoomsTracker::onClientSupportsSet()
 {
-    if (m_enabled) {
+    // Clients usually send their Set once at connect, before login; with no character there is
+    // no list to interrupt yet, and the first one is requested when the character is known.
+    if (m_enabled && !m_known.getCharacter().isEmpty()) {
         sendRequest();
     }
 }
@@ -175,7 +189,7 @@ void KnownRoomsTracker::slot_parseGmcpInput(const GmcpMessage &msg)
     const auto revision = getSnapshot().revision;
     const bool request = m_known.receive(msg);
     followCharacter();
-    if (msg.isRoomInfo()) {
+    if (msg.isRoomInfo() || msg.isRoomUpdateExits()) {
         recordHiddenExits(msg);
     }
     afterChange(revision, request);

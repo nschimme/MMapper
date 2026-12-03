@@ -547,8 +547,14 @@ void TestProxy::knownRoomsClientSetTest()
     tracker.onClientSupportsSet();
     QVERIFY(sent.empty());
 
-    // Enabled: the set may have dropped Room.Known or interrupted the list, so ask again.
+    // Enabled but before login (clients send their Set at connect): no list to interrupt yet.
     tracker.setEnabled(true);
+    sent.clear();
+    tracker.onClientSupportsSet();
+    QVERIFY(sent.empty());
+
+    // Once a character is known, the set may have dropped Room.Known or interrupted the list.
+    tracker.slot_parseGmcpInput(GmcpMessage::fromRawBytes(R"(Char.Name {"name":"Bilbo"})"));
     sent.clear();
     tracker.onClientSupportsSet();
     QCOMPARE(sent.size(), size_t{2});
@@ -988,6 +994,51 @@ void TestProxy::discoveredExitsTrackerTest()
     quiet.slot_parseGmcpInput(roomInfo(42, R"({"n":{"id":43,"flags":["hidden"]}})"));
     QVERIFY(quiet.getDiscoveredExits().empty());
     QVERIFY(QDir(quietPath).isEmpty());
+}
+
+void TestProxy::discoveredExitsUpdateTest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.path();
+    const auto locator = [path]() {
+        return std::optional<KnownRoomsTracker::StoreLocation>{{path, "mume.org:4242"}};
+    };
+    const auto gmcp = [](const QByteArray &text) { return GmcpMessage::fromRawBytes(text); };
+    KnownRoomsTracker tracker{nullptr, locator};
+    int changes = 0;
+    QObject::connect(&tracker, &KnownRoomsTracker::sig_exitsChanged, &tracker, [&changes]() {
+        ++changes;
+    });
+    tracker.setEnabled(true);
+    tracker.onConnected();
+    tracker.slot_parseGmcpInput(gmcp(R"(Char.Name {"name":"Bilbo"})"));
+
+    // Without a Room.Info there is no room for it to be about.
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.UpdateExits {"n":{"flags":["hidden"],"name":"x"}})"));
+    QVERIFY(tracker.getDiscoveredExits().empty());
+
+    // A secret found while standing in the room arrives as Room.UpdateExits, not a new Room.Info.
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.Info {"id":42,"exits":{"e":{"id":44}}})"));
+    QVERIFY(tracker.getDiscoveredExits().empty());
+    const auto before = changes;
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.UpdateExits {"n":{"flags":["hidden"],"name":"x"}})"));
+    QVERIFY(tracker.getDiscoveredExits() == exitSet({{42, ExitDirEnum::NORTH}}));
+    QCOMPARE(changes, before + 1);
+
+    // A closed door, a removed exit and a repeat find nothing new.
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.UpdateExits {"e":{"flags":["closed"],"name":"g"}})"));
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.UpdateExits {"s":false})"));
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.UpdateExits {"n":{"flags":["hidden"],"name":"x"}})"));
+    QVERIFY(tracker.getDiscoveredExits() == exitSet({{42, ExitDirEnum::NORTH}}));
+    QCOMPARE(changes, before + 1);
+
+    // A reconnect forgets the room: an update then is about nothing we know.
+    tracker.onDisconnected();
+    tracker.onConnected();
+    tracker.slot_parseGmcpInput(gmcp(R"(Char.Name {"name":"Bilbo"})"));
+    tracker.slot_parseGmcpInput(gmcp(R"(Room.UpdateExits {"w":{"flags":["hidden"],"name":"x"}})"));
+    QVERIFY(tracker.getDiscoveredExits() == exitSet({{42, ExitDirEnum::NORTH}}));
 }
 
 namespace {

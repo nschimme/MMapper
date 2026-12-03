@@ -5,6 +5,7 @@
 #include "AbstractShaderProgram.h"
 
 #include <memory>
+#include <string>
 
 namespace Legacy {
 
@@ -125,6 +126,30 @@ private:
         const glm::ivec3 foundSize = (found && foundBound) ? found->size : glm::ivec3{0};
         setIVec4("uFoundMin", glm::ivec4{foundMin, 0});
         setIVec4("uFoundSize", glm::ivec4{foundSize, 0});
+
+        // Live door states: without the texture every door looks as the map says.
+        setTexture("uDoorMask", static_cast<int>(GLRenderState::DOOR_TEXTURE_UNIT));
+        const auto &doors = uniforms.doors;
+        const bool doorsBound = uniforms.textures[GLRenderState::DOOR_TEXTURE_UNIT]
+                                != INVALID_MM_TEXTURE_ID;
+        setInt("uDoorEnabled", (doors && doorsBound) ? 1 : 0);
+        if (doors && doorsBound) {
+            setIVec4("uDoorMin", glm::ivec4{doors->min, 0});
+            setIVec4("uDoorSize", glm::ivec4{doors->size, 0});
+            setInt("uDoorAnimCount", doors->numAnims);
+            for (int i = 0; i < doors->numAnims; ++i) {
+                const auto &a = doors->anims[static_cast<size_t>(i)];
+                const std::string idx = "[" + std::to_string(i) + "]";
+                setIVec4(("uDoorAnimCell" + idx).c_str(), glm::ivec4{a.cell, a.dir});
+                setIVec4(("uDoorAnimStates" + idx).c_str(), glm::ivec4{a.from, a.to, 0, 0});
+                const glm::vec4 t{a.progress, a.shake, 0.f, 0.f};
+                setUniform4fv(getUniformLocation(("uDoorAnimT" + idx).c_str()),
+                              1,
+                              glm::value_ptr(t));
+            }
+        } else {
+            setInt("uDoorAnimCount", 0);
+        }
     }
 };
 

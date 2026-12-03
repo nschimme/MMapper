@@ -1160,7 +1160,13 @@ void MapCanvas::renderMapBatches()
     BatchedMeshes &batchedMeshes = batches.batchedMeshes;
 
     // Explore-mode fog applies to the room meshes only (for now); other content is unchanged.
-    const GLRenderState fogState = m_foundTexture.prepare(gl, m_fogTexture.prepare(gl));
+    const auto doorNow = DoorStateTexture::Clock::now();
+    m_doorTexture.setBounds(m_data.getCurrentMap().getBounds());
+    const GLRenderState fogState
+        = m_doorTexture.prepare(gl, m_foundTexture.prepare(gl, m_fogTexture.prepare(gl)), doorNow);
+    if (m_doorTexture.isAnimating(doorNow)) {
+        m_frameManager.requestUpdate();
+    }
 
     const auto drawLayer = [&batches,
                             &batchedMeshes,

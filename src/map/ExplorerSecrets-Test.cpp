@@ -187,7 +187,8 @@ void testQuadTag()
     TEST_ASSERT(room_quad_tag::pack(FormEnum::NONE, 0) == 0);
     TEST_ASSERT(room_quad_tag::pack(FormEnum::NONE, 5) == 0);
 
-    for (const FormEnum form : {FormEnum::NONE, FormEnum::DOOR, FormEnum::WALL}) {
+    for (const FormEnum form :
+         {FormEnum::NONE, FormEnum::DOOR, FormEnum::WALL, FormEnum::PLAIN_DOOR}) {
         for (unsigned dir = 0; dir <= 5; ++dir) {
             const int tag = room_quad_tag::pack(form, dir);
             TEST_ASSERT((tag & ~room_quad_tag::TAG_BITS) == 0);

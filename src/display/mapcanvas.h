@@ -16,6 +16,7 @@
 #include "../opengl/FontFormatFlags.h"
 #include "../opengl/OpenGL.h"
 #include "../opengl/Weather.h"
+#include "DoorStateTexture.h"
 #include "ExplorerFogTexture.h"
 #include "ExplorerFoundTexture.h"
 #include "FrameManager.h"
@@ -198,6 +199,8 @@ private:
     // Explore mode: the fog the room meshes are drawn through.
     ExplorerFogTexture m_fogTexture;
     ExplorerFoundTexture m_foundTexture;
+    // Live door states (all modes): doors drawn open, closed or broken as the server says.
+    DoorStateTexture m_doorTexture;
     mutable OpenGL m_opengl;
     GLFont m_glFont;
     Batches m_batches;
@@ -396,6 +399,9 @@ public:
                              std::optional<Coordinate> shown);
     // Secret exits found since the mask was computed: drawn as doors at once.
     void slot_patchFoundSecrets(const std::vector<FoundSecretTexel> &patches);
+    // A door seen open (2), closed (1) or broken (3), or 0 once the observation expired.
+    void slot_setDoorState(Coordinate cell, ExitDirEnum dir, int state, bool animate);
+    void slot_clearDoorStates();
     void infomarksChanged();
     void layerChanged();
     void slot_mapChanged();

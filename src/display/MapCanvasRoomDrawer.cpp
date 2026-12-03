@@ -936,7 +936,14 @@ private:
             // Note: We could use two door textures (NESW and UD), and then just rotate the
             // texture coordinates, but doing that would require a different code path.
             const MMTexArrayPosition &tex = m_textures.door[dir];
-            m_data.doors.emplace_back(room.getPosition(), tex, color, m_secretForm, m_secretDir);
+            // A door of the map carries its direction so that the room shader can draw it by
+            // its live state (open, closed, broken); a secret exit's door form already has it.
+            const bool plain = m_secretForm == room_quad_tag::FormEnum::NONE;
+            m_data.doors.emplace_back(room.getPosition(),
+                                      tex,
+                                      color,
+                                      plain ? room_quad_tag::FormEnum::PLAIN_DOOR : m_secretForm,
+                                      plain ? static_cast<unsigned>(dir) : m_secretDir);
 
         } else {
             if (isNESW(dir)) {

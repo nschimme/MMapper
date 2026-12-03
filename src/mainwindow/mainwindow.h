@@ -13,6 +13,7 @@
 #include "../mapdata/roomselection.h"
 #include "../mapstorage/MapDestination.h"
 #include "../mapstorage/MapSource.h"
+#include "../observer/DoorTracker.h"
 #include "../proxy/ProxyHost.h"
 #include "AsyncTypes.h"
 
@@ -397,6 +398,10 @@ private:
     void patchFoundSecrets();
     // The finds already patched into the canvas, so only new ones are.
     DiscoveredExits m_patchedFinds;
+    // What the server says about doors (open, closed, broken), expiring after 60 minutes.
+    DoorTracker m_doorTracker;
+    QTimer *m_doorExpiry = nullptr;
+    void applyDoorChanges(const std::vector<DoorChange> &changes);
     // What syncCanvasVisible() last handed to the canvas, so that it does nothing until the
     // service has computed something new.
     bool m_syncedVisibleValid = false;

@@ -203,6 +203,8 @@ public:
         NamedConfig<int> weatherTimeOfDayIntensity{"WEATHER_TIME_OF_DAY_INTENSITY", 50};
         // Explore mode: how strongly rooms of the base map that the character has not
         // discovered are dimmed. 0 Off, 1 Subtle (the default), 2 Medium, 3 Severe.
+        // Doors swing (fade) when they open or close in front of you, in every mode.
+        NamedConfig<bool> animateDoors{"ANIMATE_DOORS", true};
         NamedConfig<int> exploreFogLevel{"EXPLORE_FOG_LEVEL", 1};
 
         struct NODISCARD Advanced final

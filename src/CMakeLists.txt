@@ -67,6 +67,8 @@ set(mmapper_SRCS
     display/Characters.cpp
     display/ExplorerFogTexture.cpp
     display/ExplorerFogTexture.h
+    display/DoorStateTexture.cpp
+    display/DoorStateTexture.h
     display/ExplorerFoundTexture.cpp
     display/ExplorerFoundTexture.h
     display/Characters.h

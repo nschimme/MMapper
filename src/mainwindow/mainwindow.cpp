@@ -14,6 +14,7 @@
 #include "../client/HotkeyManager.h"
 #include "../clock/mumeclock.h"
 #include "../clock/mumeclockwidget.h"
+#include "../display/DoorStateTexture.h"
 #include "../display/InfomarkSelection.h"
 #include "../display/MapCanvasData.h"
 #include "../display/MapCanvasWindow.h"
@@ -30,6 +31,7 @@
 #include "../media/MediaLibrary.h"
 #include "../mpi/RemoteEditPanel.h"
 #include "../mpi/remoteedit.h"
+#include "../observer/DoorTracker.h"
 #include "../observer/ExplorerVisibilityService.h"
 #include "../observer/KnownRoomsTracker.h"
 #include "../pathmachine/mmapper2pathmachine.h"
@@ -695,11 +697,23 @@ void MainWindow::wireConnections()
     deref(m_gameObserver).sig2_sentToUserGmcp.connect(m_lifetime, [this](const GmcpMessage &msg) {
         m_remoteEdit->slot_parseGmcpInput(msg);
         m_knownRooms->slot_parseGmcpInput(msg);
+        applyDoorChanges(m_doorTracker.receive(msg));
+    });
+
+    // Doors reset by themselves; forget what was seen once it is stale.
+    m_doorExpiry = new QTimer(this);
+    connect(m_doorExpiry, &QTimer::timeout, this, [this]() {
+        applyDoorChanges(m_doorTracker.expire());
+    });
+    m_doorExpiry->start(std::chrono::minutes(1));
+    connect(m_mapData, &MapFrontend::sig_clearingMap, this, [this]() {
+        applyDoorChanges(m_doorTracker.reset());
     });
 
     deref(m_gameObserver).sig2_disconnected.connect(m_lifetime, [this]() {
         m_remoteEdit->onDisconnected();
         m_knownRooms->onDisconnected();
+        applyDoorChanges(m_doorTracker.reset());
         m_explorerVisibility->onDisconnected();
     });
 
@@ -1416,6 +1430,36 @@ void MainWindow::syncCanvasFog()
                                 m_explorerVisibility->getFogMask(),
                                 m_explorerVisibility->getFoundMask(),
                                 shown);
+}
+
+void MainWindow::applyDoorChanges(const std::vector<DoorChange> &changes)
+{
+    MapCanvasWindow *const canvas = getCanvas();
+    if (canvas == nullptr || changes.empty()) {
+        return;
+    }
+    const Map map = m_mapData->getCurrentMap();
+    for (const DoorChange &change : changes) {
+        const RoomHandle room = map.findRoomHandle(change.room);
+        if (!room.exists()) {
+            continue;
+        }
+        int state = DoorStateTexture::UNKNOWN;
+        if (change.state) {
+            switch (*change.state) {
+            case DoorObservationEnum::CLOSED:
+                state = DoorStateTexture::CLOSED;
+                break;
+            case DoorObservationEnum::OPEN:
+                state = DoorStateTexture::OPEN;
+                break;
+            case DoorObservationEnum::BROKEN:
+                state = DoorStateTexture::BROKEN;
+                break;
+            }
+        }
+        canvas->slot_setDoorState(room.getPosition(), change.dir, state, change.animate);
+    }
 }
 
 void MainWindow::patchFoundSecrets()

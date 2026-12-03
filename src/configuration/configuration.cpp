@@ -308,6 +308,7 @@ ConstString KEY_MAP_FONT_FAMILY = "Map font family";
 ConstString KEY_MAP_FONT_SIZE = "Map font point size";
 ConstString KEY_WEATHER_TIME_OF_DAY_INTENSITY = "weather.todIntensity";
 ConstString KEY_EXPLORE_FOG_LEVEL = "explore.fogLevel";
+ConstString KEY_ANIMATE_DOORS = "canvas.animateDoors";
 ConstString KEY_WINDOW_GEOMETRY = "Window Geometry";
 ConstString KEY_WINDOW_STATE = "Window State";
 ConstString KEY_WINDOW_STATE_COMPACT = "Window State Compact";
@@ -718,6 +719,7 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     weatherPrecipitationIntensity.set(conf.value(KEY_WEATHER_PRECIPITATION_INTENSITY, 50).toInt());
     weatherTimeOfDayIntensity.set(conf.value(KEY_WEATHER_TIME_OF_DAY_INTENSITY, 50).toInt());
     exploreFogLevel.set(conf.value(KEY_EXPLORE_FOG_LEVEL, 1).toInt());
+    animateDoors.set(conf.value(KEY_ANIMATE_DOORS, true).toBool());
 
     weatherAtmosphereIntensity.clamp(0, 100);
     weatherPrecipitationIntensity.clamp(0, 100);
@@ -933,6 +935,7 @@ void Configuration::CanvasSettings::write(QSettings &conf) const
     conf.setValue(KEY_WEATHER_PRECIPITATION_INTENSITY, weatherPrecipitationIntensity.get());
     conf.setValue(KEY_WEATHER_TIME_OF_DAY_INTENSITY, weatherTimeOfDayIntensity.get());
     conf.setValue(KEY_EXPLORE_FOG_LEVEL, exploreFogLevel.get());
+    conf.setValue(KEY_ANIMATE_DOORS, animateDoors.get());
 }
 
 void Configuration::AccountSettings::write(QSettings &conf) const

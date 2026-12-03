@@ -25,10 +25,28 @@ uniform ivec4 uFoundSize;
 // An explicit precision: GLSL ES has no default for integer array samplers.
 uniform highp usampler2DArray uFoundMask;
 
+// Live door states, all modes. A quad tagged as a door (form 1 or 3, direction in bits 18-20)
+// is drawn dimmer when its door is open or broken. State per cell and direction: two bits,
+// 0 unknown (as the map says), 1 closed, 2 open, 3 broken. A door that changed a moment ago is
+// in the animation list instead and blends from its old state to its new one.
+uniform int uDoorEnabled;
+uniform ivec4 uDoorMin;
+uniform ivec4 uDoorSize;
+uniform highp usampler2DArray uDoorMask;
+uniform int uDoorAnimCount;
+uniform ivec4 uDoorAnimCell[8];
+uniform ivec4 uDoorAnimStates[8];
+uniform vec4 uDoorAnimT[8];
+
 layout(location = 0) in ivec4 aVertTexCol;
 
 out vec4 vColor;
 out vec3 vTexCoord;
+
+float doorAlpha(int state)
+{
+    return (state >= 2) ? 0.35 : 1.0;
+}
 
 void main()
 {
@@ -77,7 +95,8 @@ void main()
     }
 
     int secretForm = (aVertTexCol.w >> 16) & 3;
-    if (secretForm != 0) {
+    // 1 = door form of a secret exit, 2 = its wall form, 3 = a door of the map.
+    if (secretForm == 1 || secretForm == 2) {
         bool found = false;
         if (uFoundEnabled != 0) {
             ivec3 fcell = aVertTexCol.xyz - uFoundMin.xyz;
@@ -101,6 +120,29 @@ void main()
 
     vColor = uNamedColors[colorId];
     vColor.rgb *= fogBrightness;
+
+    vec3 shake = vec3(0.0);
+    if ((secretForm == 1 || secretForm == 3) && uDoorEnabled != 0) {
+        int doorDir = (aVertTexCol.w >> 18) & 7;
+        int doorState = 0;
+        ivec3 dcell = aVertTexCol.xyz - uDoorMin.xyz;
+        if (all(greaterThanEqual(dcell, ivec3(0))) && all(lessThan(dcell, uDoorSize.xyz))) {
+            doorState = int((texelFetch(uDoorMask, dcell, 0).r >> uint(doorDir * 2)) & 3u);
+        }
+        float alpha = doorAlpha(doorState);
+        for (int i = 0; i < 8; ++i) {
+            if (i >= uDoorAnimCount) {
+                break;
+            }
+            if (uDoorAnimCell[i].xyz == aVertTexCol.xyz && uDoorAnimCell[i].w == doorDir) {
+                alpha = mix(doorAlpha(uDoorAnimStates[i].x),
+                            doorAlpha(uDoorAnimStates[i].y),
+                            uDoorAnimT[i].x);
+                shake = vec3(uDoorAnimT[i].y, 0.0, 0.0);
+            }
+        }
+        vColor.a *= alpha;
+    }
     vTexCoord = vec3(ioffset.xy, float(texZ));
-    gl_Position = uMVP * vec4(aVertTexCol.xyz + ioffset, 1.0);
+    gl_Position = uMVP * vec4(vec3(aVertTexCol.xyz + ioffset) + shake, 1.0);
 }

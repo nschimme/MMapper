@@ -12,13 +12,14 @@
 //
 //   bits  0-7   tex_z    (already in use)
 //   bits  8-15  colorId  (already in use)
-//   bits 16-17  form     0 = untagged, 1 = door form, 2 = wall form
+//   bits 16-17  form     0 = untagged, 1 = door form, 2 = wall form, 3 = plain door
+//                        (a door of the map; the room shader draws it by its live state)
 //   bits 18-20  dir      ExitDirEnum NORTH..DOWN (0-5), only meaningful when tagged
 //
 // A word without a tag is exactly what it was before, so every other quad is unchanged.
 namespace room_quad_tag {
 
-enum class NODISCARD FormEnum : uint8_t { NONE = 0, DOOR = 1, WALL = 2 };
+enum class NODISCARD FormEnum : uint8_t { NONE = 0, DOOR = 1, WALL = 2, PLAIN_DOOR = 3 };
 
 inline constexpr int FORM_SHIFT = 16;
 inline constexpr int FORM_MASK = 0x3;

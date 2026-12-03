@@ -1457,6 +1457,22 @@ void MapCanvas::slot_setExplorerFog(const bool active,
     m_frameManager.requestUpdate();
 }
 
+void MapCanvas::slot_setDoorState(const Coordinate cell,
+                                  const ExitDirEnum dir,
+                                  const int state,
+                                  const bool animate)
+{
+    const bool wantAnimation = animate && getConfig().canvas.animateDoors.get();
+    m_doorTexture.setState(cell, dir, state, wantAnimation, DoorStateTexture::Clock::now());
+    m_frameManager.requestUpdate();
+}
+
+void MapCanvas::slot_clearDoorStates()
+{
+    m_doorTexture.clear();
+    m_frameManager.requestUpdate();
+}
+
 void MapCanvas::slot_patchFoundSecrets(const std::vector<FoundSecretTexel> &patches)
 {
     m_foundTexture.addPatches(patches);

@@ -210,6 +210,14 @@ public slots:
     {
         m_core.slot_patchFoundSecrets(patches);
     }
+    void slot_setDoorState(const Coordinate cell,
+                           const ExitDirEnum dir,
+                           const int state,
+                           const bool animate)
+    {
+        m_core.slot_setDoorState(cell, dir, state, animate);
+    }
+    void slot_clearDoorStates() { m_core.slot_clearDoorStates(); }
     void slot_mapChanged() { m_core.slot_mapChanged(); }
     void slot_requestUpdate() { m_core.slot_requestUpdate(); }
 };

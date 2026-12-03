@@ -253,7 +253,7 @@ struct NODISCARD GLRenderState final
     // glLineWidth() + { glEnable(LINE_STIPPLE) + glLineStipple() }
     LineParams lineParams;
 
-    static inline constexpr size_t NUM_TEXTURES = 3;
+    static inline constexpr size_t NUM_TEXTURES = 4;
     using Textures = MMapper::Array<MMTextureId, NUM_TEXTURES>;
     // Explore-mode fog for map content: textures[FOG_TEXTURE_UNIT] is an R8 2D array texture
     // with one texel per map cell (one layer per z), see ExplorerFogMask. A cell is drawn only
@@ -278,6 +278,29 @@ struct NODISCARD GLRenderState final
         glm::ivec3 min{0};
         glm::ivec3 size{0};
     };
+    // Live door states (all modes): textures[DOOR_TEXTURE_UNIT] is an R16UI 2D array texture
+    // with one texel per map cell, two bits per direction (0 unknown, 1 closed, 2 open,
+    // 3 broken), see DoorStateTexture. Door quads are drawn dimmer when open or broken. Doors
+    // that changed a moment ago are animated from `anims`: the cell and direction, the state
+    // before and after, and the eased progress with a shake for a door that was broken.
+    static inline constexpr size_t DOOR_TEXTURE_UNIT = 3;
+    static inline constexpr size_t MAX_DOOR_ANIMS = 8;
+    struct NODISCARD DoorAnim final
+    {
+        glm::ivec3 cell{0};
+        int dir = 0;
+        int from = 0;
+        int to = 0;
+        float progress = 1.f;
+        float shake = 0.f;
+    };
+    struct NODISCARD DoorUniforms final
+    {
+        glm::ivec3 min{0};
+        glm::ivec3 size{0};
+        std::array<DoorAnim, MAX_DOOR_ANIMS> anims{};
+        int numAnims = 0;
+    };
     struct NODISCARD Uniforms final
     {
         Color color;
@@ -286,6 +309,7 @@ struct NODISCARD GLRenderState final
         std::optional<float> pointSize;
         std::optional<FogUniforms> fog;
         std::optional<FoundUniforms> found;
+        std::optional<DoorUniforms> doors;
     };
 
     Uniforms uniforms;
@@ -362,6 +386,14 @@ struct NODISCARD GLRenderState final
         GLRenderState copy = *this;
         copy.uniforms.textures[FOUND_TEXTURE_UNIT] = foundTexture;
         copy.uniforms.found = found;
+        return copy;
+    }
+
+    NODISCARD GLRenderState withDoors(const MMTextureId doorTexture, const DoorUniforms &doors) const
+    {
+        GLRenderState copy = *this;
+        copy.uniforms.textures[DOOR_TEXTURE_UNIT] = doorTexture;
+        copy.uniforms.doors = doors;
         return copy;
     }
 

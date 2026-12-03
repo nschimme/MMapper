@@ -417,8 +417,9 @@ they are (section 2).
    plain scroll zooms and Ctrl+scroll changes layer, but `:0` is the user's live desktop (no Xvfb),
    so `xdotool` input moves their real pointer: ask first. Screenshot only the MMapper window
    (`xwininfo`, `import -window <id>`); never the root.
-2. **Finish Phase 4:** the "Animate doors" checkbox in Preferences (the setting exists), "Reduce
-   motion", secret exits as a door state (finding one needs no remesh), connection lines and door
+2. **Finish Phase 4:** the "Animate doors" checkbox is in Preferences > Graphics (built, never
+   looked at). Left: "Reduce motion", secret exits as a door state (finding one needs no remesh),
+   connection lines and door
    names reading the state. (The far half of the door is done: `resolveDoorCells` applies a
    change to both exits of a two-way door and lets a fresh state on the other side survive an
    expiry; seen on the rig, with a unit test.) The fade is not the planned swing about the hinge.

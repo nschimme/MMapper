@@ -135,6 +135,11 @@ GraphicsPage::GraphicsPage(QWidget *parent)
                 graphicsSettingsChanged();
             });
 
+    connect(ui->animateDoorsCheckBox, &QCheckBox::toggled, this, [this](const bool checked) {
+        setConfig().canvas.animateDoors.set(checked);
+        graphicsSettingsChanged();
+    });
+
     connect(ui->weatherTimeOfDaySlider, &QSlider::valueChanged, this, [this](const int value) {
         setConfig().canvas.weatherTimeOfDayIntensity.set(value);
         graphicsSettingsChanged();
@@ -203,6 +208,7 @@ void GraphicsPage::slot_loadConfig()
     ui->weatherPrecipitationSlider->setValue(settings.weatherPrecipitationIntensity.get());
     ui->weatherTimeOfDaySlider->setValue(settings.weatherTimeOfDayIntensity.get());
     ui->exploreFogComboBox->setCurrentIndex(settings.exploreFogLevel.get());
+    ui->animateDoorsCheckBox->setChecked(settings.animateDoors.get());
 }
 
 void GraphicsPage::syncAntialiasingSamplesComboBox()

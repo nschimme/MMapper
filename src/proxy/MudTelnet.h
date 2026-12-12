@@ -96,5 +96,7 @@ public:
     void onRelayTermType(const TelnetTermTypeBytes &);
     void onRelayNewEnviron(const TelnetNewEnvironBytes &);
     void onGmcpToMud(const GmcpMessage &);
+    // Whether the MUD has agreed to use GMCP; until it has, onGmcpToMud() drops messages.
+    NODISCARD bool isGmcpNegotiated() const;
     void onLoginCredentials(const QString &, const QString &);
 };

@@ -1,0 +1,56 @@
+name: intel-mac-dmg (temporary)
+
+on:
+  push:
+    branches:
+    - fork-release
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version to build (tarball tag v<version>)'
+        required: true
+        default: '26.12.0'
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+    - name: Download source tarball
+      run: |
+        curl -sSL -o src.tar.gz "https://codeload.github.com/${{ github.repository }}/tar.gz/refs/tags/v${{ inputs.version }}"
+        mkdir -p src && tar -xzf src.tar.gz -C src --strip-components=1
+        rm src.tar.gz
+
+    - uses: lukka/get-cmake@latest
+
+    - name: Install Qt for Mac
+      uses: jurplel/install-qt-action@v4
+      with:
+        version: 6.8.3
+        arch: clang_64
+        cache: true
+        modules: 'qtwebsockets qtmultimedia'
+
+    - name: Build MMapper for Intel Mac
+      run: |
+        mkdir -p build ${{ github.workspace }}/artifact
+        cd build
+        cmake --version
+        cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -G 'Ninja' -DCPACK_PACKAGE_DIRECTORY=${{ github.workspace }}/artifact -DCMAKE_PREFIX_PATH=$QT_ROOT_DIR -DPACKAGE_TYPE=Dmg -DCMAKE_OSX_ARCHITECTURES=x86_64 -DWITH_WEBSOCKET=ON -DWITH_QTKEYCHAIN=ON -S ../src || exit -1
+        cmake --build . --parallel
+
+    - name: Package MMapper
+      run: cd build && cpack
+
+    - name: Get Mac package file base name
+      id: get_mac_package_name
+      run: |
+        PACKAGE_FILE=$(ls ${{ github.workspace }}/artifact/*.dmg)
+        PACKAGE_BASENAME=$(basename "$PACKAGE_FILE" | sed 's/\./-/g')
+        echo "PACKAGE_BASENAME=$PACKAGE_BASENAME" >> $GITHUB_OUTPUT
+
+    - name: Upload Package for Intel Mac
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-${{ steps.get_mac_package_name.outputs.PACKAGE_BASENAME }}
+        path: ${{ github.workspace }}/artifact/*.dmg*

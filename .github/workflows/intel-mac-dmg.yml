@@ -17,7 +17,9 @@ jobs:
     steps:
     - name: Download source tarball
       run: |
-        curl -sSL -o src.tar.gz "https://codeload.github.com/${{ github.repository }}/tar.gz/refs/tags/v${{ inputs.version }}"
+        VERSION="${{ inputs.version }}"
+        VERSION="${VERSION:-26.12.0}"
+        curl -sSL -o src.tar.gz "https://codeload.github.com/${{ github.repository }}/tar.gz/refs/tags/v${VERSION}"
         mkdir -p src && tar -xzf src.tar.gz -C src --strip-components=1
         rm src.tar.gz
 
